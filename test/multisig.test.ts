@@ -69,6 +69,37 @@ describe('MultisigCollector', () => {
     ).toThrow('Threshold must be an integer of at least 1');
   });
 
+  it('throws if timeoutMs is not a positive number', () => {
+    expect(
+      () =>
+        new MultisigCollector({
+          transactionXdr: SAMPLE_TX_XDR,
+          networkPassphrase: 'Test Network',
+          threshold: 1,
+          timeoutMs: 0,
+        }),
+    ).toThrow('timeoutMs must be a positive number of milliseconds');
+    expect(
+      () =>
+        new MultisigCollector({
+          transactionXdr: SAMPLE_TX_XDR,
+          networkPassphrase: 'Test Network',
+          threshold: 1,
+          timeoutMs: -1,
+        }),
+    ).toThrow('timeoutMs must be a positive number of milliseconds');
+  });
+
+  it('accepts a positive timeoutMs', () => {
+    const c = new MultisigCollector({
+      transactionXdr: SAMPLE_TX_XDR,
+      networkPassphrase: 'Test Network',
+      threshold: 1,
+      timeoutMs: 1000,
+    });
+    expect(c.threshold).toBe(1);
+  });
+
   it('adds signatures and tracks count', () => {
     const c = new MultisigCollector({
       transactionXdr: SAMPLE_TX_XDR,

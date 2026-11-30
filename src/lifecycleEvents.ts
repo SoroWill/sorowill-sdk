@@ -83,10 +83,18 @@ export class SoroWillEventEmitter {
       typeof typeOrEvent === 'string' ? { type: typeOrEvent, ...payload } : typeOrEvent
     ) as SoroWillLifecycleEvent;
     for (const listener of this.listeners.get(event.type) ?? []) {
-      listener(event as never);
+      try {
+        listener(event as never);
+      } catch {
+        // Isolated per-listener: one bad listener must not stop the rest.
+      }
     }
     for (const listener of this.listeners.get('*') ?? []) {
-      listener(event as never);
+      try {
+        listener(event as never);
+      } catch {
+        // Isolated per-listener: one bad listener must not stop the rest.
+      }
     }
   }
 }
