@@ -68,13 +68,10 @@ export function validateBatchOperations(
       declaredNetwork = operation.network;
       declaredIndex = index;
     } else if (declaredNetwork !== operation.network) {
-      throw new BatchNetworkMismatchError(
-        clientNetwork,
-        operation.network,
-        index,
-        declaredIndex,
-        declaredNetwork,
-      );
+      throw new BatchNetworkMismatchError(clientNetwork, operation.network, index, {
+        operationIndex: declaredIndex,
+        network: declaredNetwork,
+      });
     }
   });
 }
@@ -82,7 +79,7 @@ export function validateBatchOperations(
 /**
  * Build the ordered invocation list for a validated batch.
  *
- * Operations whose `condition` predicate resolves to `false` are omitted, so
+ * Operations whose `when` predicate resolves to `false` are omitted, so
  * the returned list may be shorter than the input. The predicate receives the
  * results of all prior operations, in order.
  */
@@ -93,8 +90,8 @@ export async function buildBatchInvocation(
   const invocations: BatchInvocation[] = [];
 
   for (let index = 0; index < operations.length; index += 1) {
-    const operation = operations[index];
-    if (operation.condition && !(await operation.condition(priorResults))) {
+    const operation = operations[index]!;
+    if (operation.when && !(await operation.when(priorResults))) {
       continue;
     }
     invocations.push({ index, method: operation.method, args: operation.args });
@@ -111,7 +108,7 @@ export async function buildBatchInvocation(
  * rather than a partial-success result.
  */
 export function aggregateBatchResults<TOperations extends readonly BatchOperation[]>(
-  operations: TOperations,
+  _operations: TOperations,
   results: BatchOperationResult[],
   txHash: string,
   createdAt: number,

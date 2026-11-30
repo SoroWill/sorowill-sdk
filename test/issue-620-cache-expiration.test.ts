@@ -65,7 +65,13 @@ describe('issue #620 — ReadCache.get expiration', () => {
 
     c.advance(100);
     expect(cache.get('k')).toBeUndefined();
-    await Promise.resolve();
+    // The persistence delete is fire-and-forget behind an async write lock,
+    // so it may take a few microtask ticks to land — poll instead of
+    // assuming a single `await Promise.resolve()` is enough.
+    for (let i = 0; i < 20; i += 1) {
+      if ((await persistence.readAll()).length === 0) break;
+      await Promise.resolve();
+    }
     expect(await persistence.readAll()).toEqual([]);
   });
 

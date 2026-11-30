@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { contract as stellarContract, Networks } from '@stellar/stellar-sdk';
 import { SoroWillClient } from '../src/SoroWillClient';
+import { SoroWillConfigError } from '../src/errors';
 import type { SoroWillRpcServer } from '../src/SoroWillClient';
 import type { WalletAdapter } from '../src/wallet';
 
@@ -240,9 +241,9 @@ describe('issue #502 — spec cache TTL for contract upgrades', () => {
       wallet: makeWallet(),
     };
 
-    expect(() => new SoroWillClient({ ...base, specCacheTtlMs: 0 })).toThrow(RangeError);
-    expect(() => new SoroWillClient({ ...base, specCacheTtlMs: -1 })).toThrow(RangeError);
-    expect(() => new SoroWillClient({ ...base, specCacheTtlMs: NaN })).toThrow(RangeError);
+    expect(() => new SoroWillClient({ ...base, specCacheTtlMs: 0 })).toThrow(SoroWillConfigError);
+    expect(() => new SoroWillClient({ ...base, specCacheTtlMs: -1 })).toThrow(SoroWillConfigError);
+    expect(() => new SoroWillClient({ ...base, specCacheTtlMs: NaN })).toThrow(SoroWillConfigError);
     // Infinity is explicitly allowed (default).
     expect(() => new SoroWillClient({ ...base, specCacheTtlMs: Infinity })).not.toThrow();
   });

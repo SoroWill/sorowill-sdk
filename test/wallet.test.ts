@@ -171,7 +171,7 @@ describe('signTransaction', () => {
     });
 
     await expect(signTransaction(testXdr, { networkPassphrase })).rejects.toThrow(
-      'User rejected the transaction',
+      'cancelled by the user',
     );
   });
 
@@ -306,7 +306,7 @@ describe('FreighterWalletAdapter', () => {
         adapter.signTransaction('RAW_XDR', {
           networkPassphrase,
         }),
-      ).rejects.toThrow('Transaction rejected by user');
+      ).rejects.toThrow('cancelled by the user');
     });
   });
 

@@ -936,7 +936,9 @@ export class RpcEndpointPool {
   async withFailover<T>(operation: (server: SoroWillRpcServer, rpcUrl: string) => Promise<T>): Promise<T> {
     this.maybeRepromotePrimaryEndpoint();
     let lastError: unknown;
-    const maxAttempts = Math.max(this.servers.length, this.timeoutMaxAttempts);
+    // One attempt per distinct configured endpoint — timeout retries on a
+    // single endpoint are handled separately by `runWithTimeoutRetry`.
+    const maxAttempts = this.servers.length;
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       // Route to the latency-weighted best available endpoint.

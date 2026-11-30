@@ -13,7 +13,7 @@ const { freighterApiMock, mockState } = vi.hoisted(() => ({
     getAccount: vi.fn(async (publicKey: string) => ({ accountId: publicKey, sequence: '1' })),
     getContractWasmByContractId: vi.fn(async () => new Uint8Array()),
     pollTransaction: vi.fn(),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
     sendTransaction: vi.fn(),
     simulateTransaction: vi.fn(),
   },

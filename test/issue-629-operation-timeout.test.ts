@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SoroWillClient } from '../src/SoroWillClient';
+import { SoroWillConfigError } from '../src/errors';
 
 /**
  * Issue #629 — SoroWillClient doesn't expose operation timeout configuration
@@ -79,7 +80,7 @@ describe('Issue #629 — per-operation timeout configuration', () => {
         contractId: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
         timeoutMs: 0,
       });
-    }).toThrow(RangeError);
+    }).toThrow(SoroWillConfigError);
 
     expect(() => {
       new SoroWillClient({
@@ -87,7 +88,7 @@ describe('Issue #629 — per-operation timeout configuration', () => {
         contractId: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
         timeoutMs: -1,
       });
-    }).toThrow(RangeError);
+    }).toThrow(SoroWillConfigError);
   });
 
   it('rejects a zero or negative per-call timeoutMs via the queue', async () => {

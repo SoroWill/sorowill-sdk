@@ -35,7 +35,7 @@ function makeClient() {
 function params(overrides: Partial<{ gracePeriodDays: number; checkinPeriodDays: number }> = {}) {
   return {
     token: TOKEN,
-    amount: 1_000_000n,
+    amount: '1000000',
     beneficiaries: [{ address: BENEFICIARY, percentage: 100 }],
     checkinPeriodDays: 30,
     gracePeriodDays: 7,

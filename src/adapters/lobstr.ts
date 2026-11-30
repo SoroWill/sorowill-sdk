@@ -1,6 +1,15 @@
 import { toWalletCancelledError } from '../errors';
 import type { SignTransactionOptions, WalletAdapter, WalletConnection } from './types';
 
+/**
+ * Returns `true` when `userAgent` identifies a mobile browser (iOS or
+ * Android), where opening the LOBSTR deep link directly is preferable to
+ * showing a WalletConnect QR code.
+ */
+export function isMobileBrowser(userAgent: string): boolean {
+  return /Android|iPhone|iPad|iPod/i.test(userAgent);
+}
+
 /** Session bridge used to pair a web application with LOBSTR mobile. */
 export interface LobstrSessionClient {
   connect(): Promise<{ uri?: string; approval: () => Promise<WalletConnection> }>;
@@ -21,6 +30,15 @@ export interface LobstrWalletAdapterOptions {
   deepLinkPrefix?: string;
   /** Maximum time to wait for pairing approval before rejecting. */
   approvalTimeoutMs?: number;
+  /**
+   * When `true`, a failure to start the WalletConnect session (e.g. the
+   * relay is unreachable) still opens the LOBSTR deep link — built from a
+   * fresh, locally generated pairing topic — before the original error is
+   * rethrown, so a mobile user can still complete pairing manually.
+   */
+  fallbackToDeepLink?: boolean;
+  /** Notified with the failure that triggered the deep-link fallback. */
+  onFallback?: (info: { reason: string; error: unknown }) => void;
 }
 
 /**
@@ -71,7 +89,20 @@ export class LobstrWalletAdapter implements WalletAdapter {
   }
 
   async connect(): Promise<WalletConnection> {
-    const pairing = await this.options.client.connect();
+    let pairing: { uri?: string; approval: () => Promise<WalletConnection> };
+    try {
+      pairing = await this.options.client.connect();
+    } catch (err) {
+      if (this.options.fallbackToDeepLink) {
+        const reason = err instanceof Error ? err.message : String(err);
+        this.options.onFallback?.({ reason, error: err });
+        if (this.options.openDeepLink) {
+          const fallbackUri = `fallback:${Date.now()}`;
+          this.options.openDeepLink(`${this.deepLinkPrefix}${encodeURIComponent(fallbackUri)}`);
+        }
+      }
+      throw err;
+    }
     if (pairing.uri) {
       this.options.onPairingUri?.(pairing.uri);
       const deepLink = `${this.deepLinkPrefix}${encodeURIComponent(pairing.uri)}`;

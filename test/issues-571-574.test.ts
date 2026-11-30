@@ -254,7 +254,7 @@ describe('#573 – duplicate transaction signing prevention', () => {
     const fixedXdr = buildFixedTransactionXdr();
     const rpcServer = {
       getAccount: vi.fn(async (publicKey: string) => new Account(publicKey, '0')),
-      prepareTransaction: vi.fn(async () => ({ toXDR: () => fixedXdr })),
+      prepareTransaction: vi.fn(async () => TransactionBuilder.fromXDR(fixedXdr, Networks.TESTNET)),
       sendTransaction: vi.fn(async () => ({ status: 'PENDING', hash: 'TXHASH_1' })),
       pollTransaction: vi.fn(async () => ({
         status: 'SUCCESS',
@@ -354,7 +354,7 @@ describe('#573 – duplicate transaction signing prevention', () => {
   it('releases the tracked hash when signing fails, so retries are not blocked', async () => {
     const rpcServer = {
       getAccount: vi.fn(async (publicKey: string) => new Account(publicKey, '0')),
-      prepareTransaction: vi.fn(async () => ({ toXDR: () => buildFixedTransactionXdr() })),
+      prepareTransaction: vi.fn(async () => TransactionBuilder.fromXDR(buildFixedTransactionXdr(), Networks.TESTNET)),
       sendTransaction: vi.fn(async () => ({ status: 'PENDING', hash: 'TXHASH_1' })),
       pollTransaction: vi.fn(async () => ({
         status: 'SUCCESS',

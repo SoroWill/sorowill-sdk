@@ -2,7 +2,7 @@ import { Account, xdr } from '@stellar/stellar-sdk';
 import { describe, expect, it } from 'vitest';
 
 import { MemoryCachePersistenceAdapter } from '../src/cache';
-import { RequestTimeoutError, SoroWillError, WalletNetworkMismatchError } from '../src/errors';
+import { RequestTimeoutError, SoroWillConfigError, SoroWillError, WalletNetworkMismatchError } from '../src/errors';
 import { ReadCache } from '../src/cache';
 import { SoroWillClient, type SoroWillRpcServer } from '../src/SoroWillClient';
 import type { WillEvent, WillEventSource } from '../src/events';
@@ -515,27 +515,37 @@ describe('SoroWillClient constructor option validation (#366)', () => {
   const base = { network: 'testnet' as const, contractId: CONTRACT_ID, readCache: false as const };
 
   it.each([0, -1, 1.5, Number.NaN])('rejects retry.maxAttempts = %s', (maxAttempts) => {
-    expect(() => new SoroWillClient({ ...base, retry: { maxAttempts } })).toThrow(RangeError);
+    expect(() => new SoroWillClient({ ...base, retry: { maxAttempts } })).toThrow(SoroWillConfigError);
   });
 
   it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])('rejects retry delays = %s', (delay) => {
-    expect(() => new SoroWillClient({ ...base, retry: { initialDelayMs: delay } })).toThrow(RangeError);
-    expect(() => new SoroWillClient({ ...base, retry: { maxDelayMs: delay } })).toThrow(RangeError);
+    expect(() => new SoroWillClient({ ...base, retry: { initialDelayMs: delay } })).toThrow(
+      SoroWillConfigError,
+    );
+    expect(() => new SoroWillClient({ ...base, retry: { maxDelayMs: delay } })).toThrow(
+      SoroWillConfigError,
+    );
   });
 
   it.each([0.5, 0, Number.NaN])('rejects retry.backoffFactor = %s', (backoffFactor) => {
-    expect(() => new SoroWillClient({ ...base, retry: { backoffFactor } })).toThrow(RangeError);
+    expect(() => new SoroWillClient({ ...base, retry: { backoffFactor } })).toThrow(
+      SoroWillConfigError,
+    );
   });
 
   it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY])(
     'rejects transactionTimeoutSeconds = %s',
     (transactionTimeoutSeconds) => {
-      expect(() => new SoroWillClient({ ...base, transactionTimeoutSeconds })).toThrow(RangeError);
+      expect(() => new SoroWillClient({ ...base, transactionTimeoutSeconds })).toThrow(
+        SoroWillConfigError,
+      );
     },
   );
 
   it.each([0, -1, Number.NaN])('rejects defaultPollIntervalMs = %s', (defaultPollIntervalMs) => {
-    expect(() => new SoroWillClient({ ...base, defaultPollIntervalMs })).toThrow(RangeError);
+    expect(() => new SoroWillClient({ ...base, defaultPollIntervalMs })).toThrow(
+      SoroWillConfigError,
+    );
   });
 });
 

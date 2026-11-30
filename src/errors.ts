@@ -80,7 +80,10 @@ export class SoroWillError extends Error {
 
   constructor(
     message: string,
-    options?: ErrorOptions & { errorCode?: ErrorCode; recoverySteps?: string },
+    options?: ErrorOptions & {
+      errorCode?: ErrorCode | undefined;
+      recoverySteps?: string | undefined;
+    },
   ) {
     super(message, options);
     this.name = new.target.name;
@@ -569,7 +572,7 @@ export class FreighterConnectionTimeoutError extends SoroWillError {
   /** The timeout value (in milliseconds) that was exceeded. */
   readonly timeoutMs: number;
   /** Ordered recovery steps suggested to the user. */
-  readonly recoverySteps: readonly string[] = ['Refresh', 'Check extension', 'Retry'];
+  override readonly recoverySteps: string = '1) Refresh 2) Check extension 3) Retry';
 
   constructor(timeoutMs: number = 30_000, options?: ErrorOptions) {
     super('Freighter not responding. Try: 1) Refresh 2) Check extension 3) Retry', options);
@@ -1823,27 +1826,6 @@ export class WalletSessionError extends Error {
   constructor(message: string, cause?: unknown) {
     super(message, cause ? { cause } : undefined);
     this.name = 'WalletSessionError';
-  }
-}
-
-/**
- * Raised when a BIP-39 recovery phrase cannot be used to derive a Stellar
- * keypair — for example an unknown word, a bad checksum, or an unsupported
- * word count (#796).
- *
- * The error message never contains the phrase itself; only the failing word
- * index (when known) is exposed as a typed property.
- */
-export class InvalidRecoveryPhraseError extends SoroWillError {
-  /** Zero-based index of the offending word, when it could be determined. */
-  readonly wordIndex?: number;
-
-  constructor(message: string, options?: ErrorOptions & { wordIndex?: number }) {
-    super(message, { ...options, errorCode: ErrorCode.KEY_MANAGEMENT_ERROR });
-    this.name = 'InvalidRecoveryPhraseError';
-    if (options?.wordIndex !== undefined) {
-      this.wordIndex = options.wordIndex;
-    }
   }
 }
 

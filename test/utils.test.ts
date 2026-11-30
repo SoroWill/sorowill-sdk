@@ -17,6 +17,7 @@ function makeWill(overrides: Partial<Will> = {}): Will {
     status: WillStatus.Active,
     guardians: ['GGUARD'],
     guardianVotes: 0,
+    releaseAfter: null,
     ...overrides,
   };
 }

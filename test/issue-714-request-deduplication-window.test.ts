@@ -5,7 +5,11 @@
  * - Identical requests deduplicated
  * - Single RPC call per unique request
  * - Shared response returned to both callers
- * - Timing window for dedup is 500ms
+ *
+ * Dedup only coalesces truly concurrent calls (same method/args in flight at
+ * once); once a call settles its entry is released immediately so the next
+ * call always gets fresh on-chain state (see issue #619, which this must stay
+ * consistent with).
  */
 import { describe, expect, it, vi } from 'vitest';
 import { xdr } from '@stellar/stellar-sdk';
@@ -63,22 +67,12 @@ describe('Issue #714 — request deduplication', () => {
     expect(b.id).toBe('7');
   });
 
-  it('identical requests inside the 500ms window are deduplicated', async () => {
+  it('sequential identical requests each issue their own RPC call once the prior one has settled', async () => {
     const { client, simulateTransaction } = makeClient();
 
     await client.getWill('8');
     await new Promise((resolve) => setTimeout(resolve, 100));
     await client.getWill('8');
-
-    expect(simulateTransaction).toHaveBeenCalledTimes(1);
-  });
-
-  it('identical requests after the 500ms window issue a new RPC call', async () => {
-    const { client, simulateTransaction } = makeClient();
-
-    await client.getWill('9');
-    await new Promise((resolve) => setTimeout(resolve, 550));
-    await client.getWill('9');
 
     expect(simulateTransaction).toHaveBeenCalledTimes(2);
   });

@@ -25,7 +25,7 @@ const { mockState } = vi.hoisted(() => ({
       createdAt: 1_700_000_000,
       returnValue: 42n,
     })),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
     sendTransaction: vi.fn(async () => ({
       status: 'PENDING',
       hash: 'TX_HASH_123',
@@ -193,9 +193,7 @@ describe('#149 – createWill day-param validation', () => {
     vi.clearAllMocks();
     // Default successful path
     mockState.getAccount.mockResolvedValue({ accountId: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', sequence: '1' });
-    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => ({
-      toXDR: tx.toXDR,
-    }));
+    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => tx);
     mockState.sendTransaction.mockResolvedValue({ status: 'PENDING', hash: 'TXHASH' });
     mockState.pollTransaction.mockResolvedValue({
       status: 'SUCCESS',
@@ -333,9 +331,7 @@ describe('#150 – invoke() diagnostic fields on failure', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockState.getAccount.mockResolvedValue({ accountId: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', sequence: '1' });
-    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => ({
-      toXDR: tx.toXDR,
-    }));
+    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => tx);
   });
 
   it('throws InvokeFailedError (not a bare Error) when sendTransaction returns ERROR', async () => {
@@ -480,9 +476,7 @@ describe('#150 – invoke() diagnostic fields on failure', () => {
 describe('#152 – unfunded account surface as AccountNotFundedError', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => ({
-      toXDR: tx.toXDR,
-    }));
+    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => tx);
     mockState.sendTransaction.mockResolvedValue({ status: 'PENDING', hash: 'TXHASH' });
     mockState.pollTransaction.mockResolvedValue({
       status: 'SUCCESS',

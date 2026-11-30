@@ -38,7 +38,7 @@ describe('#605 RequestQueue exponential backoff', () => {
 
   it('retries rate-limited requests with exponentially growing delays', async () => {
     vi.useFakeTimers();
-    const queue = new RequestQueue({ retryBaseDelayMs: 100, maxRateLimitRetries: 3 });
+    const queue = new RequestQueue({ retryBaseDelayMs: 100, maxRateLimitRetries: 3, jitter: false });
     const attemptTimes: number[] = [];
     const start = Date.now();
 

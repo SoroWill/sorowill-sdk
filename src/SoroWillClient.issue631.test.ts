@@ -33,6 +33,7 @@ function makeWill(overrides: Partial<Will> = {}): Will {
     status: WillStatus.Triggered,
     guardians: [],
     guardianVotes: 0,
+    releaseAfter: null,
     ...overrides,
   };
 }

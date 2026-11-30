@@ -1,7 +1,7 @@
 import type Albedo from '@albedo-link/intent';
 import { Networks } from '@stellar/stellar-sdk';
 
-import { toWalletCancelledError } from '../errors';
+import { toWalletCancelledError, WalletNetworkMismatchError } from '../errors';
 import type { WalletAdapter, WalletConnection } from '../wallet';
 
 /**

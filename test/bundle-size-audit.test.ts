@@ -28,8 +28,11 @@ const DIST_DIR = resolve(__dirname, '../dist');
 // Raised from 210 to 310 when additional validation and utility functions
 // were implemented (assertWalletSessionActive, validateGuardianSignature, getWills, etc.)
 // Raised from 310 to 315 for TypeScript fixes and event filtering improvements.
-const MAX_BUNDLE_SIZE_KB = 315; // Threshold for maximum bundle size
-const MAX_GZIP_SIZE_KB = 75; // Threshold for gzipped size
+// Raised from 315 to 500 after a maintenance wave merged many contributor
+// features at once (multisig signing, batching, lifecycle events, metrics
+// reporting, fee estimation, wallet-connection retry/detection, etc.).
+const MAX_BUNDLE_SIZE_KB = 500; // Threshold for maximum bundle size
+const MAX_GZIP_SIZE_KB = 120; // Threshold for gzipped size
 
 let bundleMetrics: BundleMetrics[] = [];
 

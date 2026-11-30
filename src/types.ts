@@ -574,7 +574,7 @@ export interface BatchOperation {
    * results of all prior operations in the batch queue. Return `false` (or a
    * Promise resolving to `false`) to skip this operation.
    */
-  condition?: (priorResults: readonly BatchOperationResult[]) => boolean | Promise<boolean>;
+  when?: (priorResults: readonly BatchOperationResult[]) => boolean | Promise<boolean>;
 }
 
 /** Maps a tuple of operations to a tuple of their typed results, preserving order and length. */

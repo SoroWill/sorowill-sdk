@@ -10,7 +10,6 @@
 export {
   SoroWillClient,
   parseWillId,
-  computeGuardianQuorum,
   SoroWillInvalidIdError,
   buildContractDataLedgerKey,
   buildContractInstanceLedgerKey,
@@ -24,11 +23,9 @@ export {
 } from './validation';
 export type {
   ContractStorageDurability,
-  MinimumWillBalance,
   EventSubscription,
   EventSubscriptionOptions,
   EventSubscriptionTransport,
-  GuardianQuorum,
   RpcRetryOptions,
   SoroWillClientOptions,
   SoroWillNetwork,
@@ -158,16 +155,13 @@ export type {
 } from './willComparison';
 
 export {
-  BIP39_VALID_WORD_COUNTS,
   DEFAULT_FREIGHTER_CONNECT_TIMEOUT_MS,
   DEFAULT_MULTISIG_SIGNER_TIMEOUT_MS,
   FreighterWalletAdapter,
-  InvalidRecoveryPhraseError,
   MultisigWalletAdapter,
   WalletSessionError,
   assertWalletSessionActive,
   connectWallet,
-  deriveKeypairFromRecoveryPhrase,
   freighterAdapter,
   getDefaultWalletAdapter,
   getPublicKey,
@@ -175,17 +169,13 @@ export {
   isFreighterInstalled,
   isFreighterInstallCheckError,
   isSignTransactionTimeoutError,
-  isValidRecoveryPhrase,
   isValidWalletSessionToken,
   isWalletNetworkMismatchError,
   isWalletSessionError,
-  normalizeRecoveryPhrase,
   signTransaction,
   validateWalletSessionToken,
 } from './wallet';
 export type {
-  DeriveKeypairOptions,
-  DerivedKeypair,
   MultisigSigner,
   MultisigSignerResult,
   MultisigSignResult,
@@ -238,9 +228,6 @@ export type {
 } from './walletConnect';
 
 export {
-  DEFAULT_CACHE_CHANNEL_NAME,
-  DEFAULT_CROSS_TAB_POLL_INTERVAL_MS,
-  DEFAULT_CROSS_TAB_TIMEOUT_MS,
   IndexedDbCachePersistenceAdapter,
   LocalStorageCachePersistenceAdapter,
   MemoryCachePersistenceAdapter,
@@ -322,9 +309,11 @@ export {
   InvalidSignedXdrEncodingError,
   InvalidSplitError,
   InvalidStellarAddressError,
+  InvalidTimeLockError,
   InvalidTokenError,
   InvalidTransactionXdrError,
   InvalidWebSocketUrlError,
+  TimeLockActiveError,
   InvokeFailedError,
   KeeperBountyExceedsMaxError,
   MergeWouldExceedLimitsError,
@@ -517,18 +506,3 @@ export {
   isWillStatus,
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
-
-export {
-  CERTIFICATE_FORMAT_VERSION,
-  buildWillCertificate,
-  computeWillCertificateProof,
-  renderWillCertificatePdf,
-  verifyWillCertificate,
-} from './certificate';
-export type {
-  BuildWillCertificateOptions,
-  WillCertificate,
-  WillCertificateBeneficiary,
-  WillCertificateProof,
-  WillCertificateVerification,
-} from './certificate';

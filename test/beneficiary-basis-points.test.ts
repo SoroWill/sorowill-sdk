@@ -13,7 +13,7 @@ const { freighterApiMock, mockState } = vi.hoisted(() => ({
     getAccount: vi.fn(async (publicKey: string) => ({ accountId: publicKey, sequence: '1' })),
     getContractWasmByContractId: vi.fn(async () => new Uint8Array()),
     pollTransaction: vi.fn(async () => ({ status: 'SUCCESS', createdAt: 1_700_000_000, returnValue: 1n })),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
     sendTransaction: vi.fn(async () => ({ status: 'PENDING', hash: 'TXHASH' })),
     simulateTransaction: vi.fn(),
     // Records every (method, args) pair bound for the contract so tests can

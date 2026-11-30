@@ -9,7 +9,7 @@ const { mockState } = vi.hoisted(() => ({
       mockState.wasmCount++;
       return new Uint8Array();
     }),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
   },
 }));
 

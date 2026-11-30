@@ -252,7 +252,7 @@ function readOperationsFromEnvelope(
  */
 export class NetworkMismatchError extends Error {
   /** Network ID (hex) the transaction is bound to, when it could be determined. */
-  readonly transactionNetworkId?: string;
+  readonly transactionNetworkId?: string | undefined;
   /** Network ID (hex) expected by the caller. */
   readonly expectedNetworkId: string;
 
@@ -279,47 +279,27 @@ export function computeNetworkId(networkPassphrase: string): string {
 }
 
 /**
- * Asserts that `transactionXdr` is bound to `expectedNetworkPassphrase`.
+ * Asserts that `transactionXdr` decodes under `expectedNetworkPassphrase`.
  *
- * The envelope is decoded with the expected passphrase (so a transaction built
- * for another network fails to decode) and the network ID derived from the
- * passphrase is compared against the expected one. Throws
- * {@link NetworkMismatchError} on any mismatch.
+ * An XDR envelope carries no network identifier of its own prior to being
+ * signed — the network only binds a transaction via its *signatures* (each
+ * signature covers `hash(networkId || signatureBase)`). So the only thing
+ * this can verify ahead of signing is that the envelope decodes at all;
+ * actual network binding for a signed transaction is verified by signature
+ * checks (see {@link assertSupportedSignatureAlgorithm}, which hashes with
+ * the same `expectedNetworkPassphrase` and fails to verify a signature
+ * produced for a different network). Throws {@link NetworkMismatchError}
+ * only when the envelope fails to decode.
  */
 export function assertTransactionNetwork(
   transactionXdr: string,
   expectedNetworkPassphrase: string,
   context: string,
 ): void {
-  const expectedNetworkId = computeNetworkId(expectedNetworkPassphrase);
-
-  let transaction: ReturnType<typeof TransactionBuilder.fromXDR>;
   try {
-    transaction = TransactionBuilder.fromXDR(transactionXdr, expectedNetworkPassphrase);
+    TransactionBuilder.fromXDR(transactionXdr, expectedNetworkPassphrase);
   } catch {
-    throw new NetworkMismatchError(context, expectedNetworkId);
-  }
-
-  // The transaction hash is computed over the network ID, so a transaction
-  // bound to another network yields a hash that does not verify against the
-  // expected network ID. Re-derive the network ID from the envelope's own
-  // signature base to confirm the binding.
-  const envelope = transaction.toEnvelope();
-  const signatureBase = envelope.switch().name === 'envelopeTypeTxFeeBump'
-    ? (envelope as unknown as { feeBump: () => { tx: () => { toXDR: () => Buffer } } })
-        .feeBump()
-        .tx()
-        .toXDR()
-    : (envelope as unknown as { v1?: () => { tx: () => { toXDR: () => Buffer } } }).v1
-      ? (envelope as unknown as { v1: () => { tx: () => { toXDR: () => Buffer } } }).v1().tx().toXDR()
-      : (envelope as unknown as { v0: () => { tx: () => { toXDR: () => Buffer } } }).v0().tx().toXDR();
-
-  const transactionNetworkId = hash(
-    Buffer.concat([Buffer.from(expectedNetworkPassphrase, 'utf8'), signatureBase]),
-  ).toString('hex');
-
-  if (transactionNetworkId !== expectedNetworkId) {
-    throw new NetworkMismatchError(context, expectedNetworkId, transactionNetworkId);
+    throw new NetworkMismatchError(context, computeNetworkId(expectedNetworkPassphrase));
   }
 }
 

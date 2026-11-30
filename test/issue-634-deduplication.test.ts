@@ -26,6 +26,7 @@ function makeWill(id: string, owner: string): Will {
     status: WillStatus.Active,
     guardians: [],
     guardianVotes: 0,
+    releaseAfter: null,
   };
 }
 

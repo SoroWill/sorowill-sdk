@@ -153,7 +153,7 @@ describe('FreighterWalletAdapter documented error contract (#524)', () => {
 
     await expect(
       adapter.signTransaction('AAAA', { networkPassphrase: TESTNET }),
-    ).rejects.toThrow('User declined to sign the transaction');
+    ).rejects.toThrow('cancelled by the user');
   });
 });
 

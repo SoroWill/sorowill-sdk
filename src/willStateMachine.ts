@@ -23,6 +23,7 @@ import { WillStatus } from './types';
 export const WILL_STATES: readonly WillStatus[] = Object.freeze([
   WillStatus.PendingConfirmation,
   WillStatus.Active,
+  WillStatus.Suspended,
   WillStatus.Triggered,
   WillStatus.Released,
   WillStatus.Cancelled,
@@ -39,9 +40,11 @@ export const WILL_STATE_TRANSITIONS: Readonly<Record<WillStatus, readonly WillSt
     [WillStatus.PendingConfirmation]: Object.freeze([WillStatus.Active, WillStatus.Cancelled]),
     [WillStatus.Active]: Object.freeze([
       WillStatus.Triggered,
+      WillStatus.Suspended,
       WillStatus.Cancelled,
       WillStatus.Released,
     ]),
+    [WillStatus.Suspended]: Object.freeze([WillStatus.Active]),
     [WillStatus.Triggered]: Object.freeze([
       WillStatus.Active,
       WillStatus.Released,

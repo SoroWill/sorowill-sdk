@@ -5,6 +5,7 @@ import {
   Contract,
   FeeBumpTransaction,
   Networks,
+  Operation,
   hash as stellarHash,
   StrKey,
   Transaction,
@@ -97,10 +98,9 @@ import {
   WebSocketNotConfiguredError,
   SseNotConfiguredError,
   GracePeriodActiveError,
-  InvalidTimeLockError,
-  TimeLockActiveError,
+  GracePeriodExceedsCheckinPeriodError,
 } from './errors';
-import { assertValidBeneficiaryAddresses, assertValidStellarAddress, deepFreezeObject, hasDuplicateBeneficiaries, MAX_BENEFICIARIES, MAX_GUARDIANS, PERCENTAGE_SUM_EPSILON, validateBeneficiaries, validateGuardianSignature } from './utils';
+import { assertValidBeneficiaryAddresses, assertValidStellarAddress, deepFreezeObject, hasDuplicateBeneficiaries, MAX_BENEFICIARIES, MAX_GUARDIANS, PERCENTAGE_SUM_EPSILON, validateGuardianSignature } from './utils';
 import { RequestQueue } from './requestQueue';
 import { InFlightTracker } from './inFlightTracker';
 import { RpcEndpointPool } from './rpc';
@@ -272,6 +272,8 @@ export interface SoroWillRpcServer {
    * network has no record of the hash.
    */
   getTransaction?(hash: string): Promise<rpc.Api.GetTransactionResponse>;
+  /** Fetch the latest ledger sequence known to the RPC server. */
+  getLatestLedger?(): Promise<{ sequence: number }>;
 }
 
 /**
@@ -320,15 +322,6 @@ export interface SoroWillReadCacheOptions {
   ttlMs?: number;
   /** Maximum cached entries before least-recently-used eviction. Defaults to 1000. */
   maxEntries?: number;
-}
-
-/** Soroban contract storage durability tier. */
-export type ContractStorageDurability = 'persistent' | 'temporary' | 'instance';
-
-/** Options for building a contract storage ledger entry key. */
-export interface ContractStorageLedgerKeyOptions {
-  /** Storage durability tier. Defaults to `'persistent'`. */
-  durability?: ContractStorageDurability;
 }
 
 export type {
@@ -756,14 +749,6 @@ export interface BatchCheckInSummary {
   allSucceeded: boolean;
 }
 
-const DEFAULT_BATCH_CHECKIN_MAX_ATTEMPTS = 3;
-const DEFAULT_BATCH_CHECKIN_RETRY_BASE_DELAY_MS = 250;
-const DEFAULT_BATCH_CHECKIN_RETRY_MAX_DELAY_MS = 5_000;
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /**
  * How long `subscribeToEvents` waits for a WebSocket to fire `onopen` before
  * giving up and falling back to HTTP polling. Guards against a server that
@@ -898,7 +883,7 @@ export interface GuardianVotingStatus {
 export function buildGuardianVotingStatus(
   will: Pick<Will, 'id' | 'guardians' | 'guardianVotes'>,
   voteTimestamps: readonly (Date | number | null | undefined)[] = [],
-  options: { now?: number; ttlMs?: number } = {},
+  options: { now?: number | undefined; ttlMs?: number | undefined } = {},
 ): GuardianVotingStatus {
   const now = options.now ?? Date.now();
   const ttlMs = options.ttlMs ?? DEFAULT_GUARDIAN_VOTE_TTL_MS;
@@ -1268,58 +1253,6 @@ function validateCheckinPeriodDays(value: number): bigint {
 }
 
 /**
- * Resolves the optional time-lock condition supplied to `createWill` into the
- * absolute Unix-seconds timestamp the contract stores as `release_after`.
- *
- * `timeLockDays` and `releaseAfter` are mutually exclusive; supplying neither
- * yields `undefined` (no time lock). `timeLockDays` is converted relative to
- * `now` so the condition is anchored at creation time.
- *
- * @param params - The `createWill` parameters carrying the time-lock fields.
- * @param now - Reference instant used to resolve `timeLockDays` (injectable for tests).
- * @returns The `release_after` timestamp in Unix seconds, or `undefined`.
- * @throws {InvalidTimeLockError} If the condition is malformed or in the past.
- * @since 0.1.3
- */
-export function resolveTimeLock(
-  params: Pick<CreateWillParams, 'timeLockDays' | 'releaseAfter'>,
-  now: Date = new Date(),
-): bigint | undefined {
-  const { timeLockDays, releaseAfter } = params;
-  if (timeLockDays !== undefined && releaseAfter !== undefined) {
-    throw new InvalidTimeLockError(
-      'releaseAfter',
-      releaseAfter,
-      'timeLockDays and releaseAfter are mutually exclusive; supply only one time-lock condition.',
-    );
-  }
-  if (timeLockDays !== undefined) {
-    if (!Number.isInteger(timeLockDays) || timeLockDays <= 0) {
-      throw new InvalidTimeLockError(
-        'timeLockDays',
-        timeLockDays,
-        `must be a positive integer number of days (received ${String(timeLockDays)}).`,
-      );
-    }
-    return BigInt(Math.floor(now.getTime() / 1000) + timeLockDays * 86_400);
-  }
-  if (releaseAfter !== undefined) {
-    if (!(releaseAfter instanceof Date) || Number.isNaN(releaseAfter.getTime())) {
-      throw new InvalidTimeLockError('releaseAfter', releaseAfter, 'must be a valid Date.');
-    }
-    if (releaseAfter.getTime() <= now.getTime()) {
-      throw new InvalidTimeLockError(
-        'releaseAfter',
-        releaseAfter,
-        `must be in the future (received ${releaseAfter.toISOString()}).`,
-      );
-    }
-    return BigInt(Math.floor(releaseAfter.getTime() / 1000));
-  }
-  return undefined;
-}
-
-/**
  * Validates that SDK beneficiaries (whole percentages, 0-100 scale) scale
  * cleanly to the contract's basis points and total exactly 100% (10_000 bp).
  * Throws {@link BeneficiaryValidationError} naming the scaled total when the
@@ -1648,9 +1581,6 @@ function validateClientOptions(options: SoroWillClientOptions): void {
 /** How long {@link SoroWillClient.willStatus} may serve a cached status (#726). */
 const WILL_STATUS_CACHE_TTL_MS = 30_000;
 
-/** How long {@link SoroWillClient.getContractVersion} may serve a cached version (#792). */
-const CONTRACT_VERSION_CACHE_TTL_MS = 60 * 60 * 1000;
-
 /** Maximum number of items accepted by the batch helpers (#727). */
 const MAX_BATCH_OPERATIONS = 25;
 
@@ -1671,6 +1601,31 @@ function assertBatchSize(length: number, method: string): void {
       `${method} accepts at most ${MAX_BATCH_OPERATIONS} items but received ${length}.`,
     );
   }
+}
+
+/**
+ * Validates and defaults a streaming method's `chunkSize` option, falling
+ * back to {@link DEFAULT_WILL_STREAM_CHUNK_SIZE} when omitted (#787).
+ */
+function normalizeStreamChunkSize(chunkSize: number | undefined): number {
+  if (chunkSize === undefined) {
+    return DEFAULT_WILL_STREAM_CHUNK_SIZE;
+  }
+  if (!Number.isInteger(chunkSize) || chunkSize <= 0) {
+    throw new RangeError(`chunkSize must be a positive integer, received ${chunkSize}`);
+  }
+  return chunkSize;
+}
+
+/** Validates a streaming method's `limit` option (#787). */
+function normalizeStreamLimit(limit: number | undefined): number | undefined {
+  if (limit === undefined) {
+    return undefined;
+  }
+  if (!Number.isInteger(limit) || limit <= 0) {
+    throw new RangeError(`limit must be a positive integer, received ${limit}`);
+  }
+  return limit;
 }
 
 /** Maximum accepted slippage buffer for {@link SoroWillClient.estimateGasCost}, in basis points (100%). */
@@ -1808,6 +1763,26 @@ export function computeDistributionPreview(
   };
 }
 
+/** Result of {@link SoroWillClient.simulateInvocation} (#797). */
+export interface SimulationPreview {
+  /** `true` when the simulation succeeded. */
+  success: boolean;
+  /** The contract method that was simulated. */
+  method: string;
+  /** The simulation's minimum resource fee, in stroops, when successful. */
+  minResourceFee?: string | undefined;
+  /** The total fee (base fee plus `minResourceFee`), in stroops, when successful. */
+  fee?: string | undefined;
+  /** The contract method's return value, when successful. */
+  returnValue?: xdr.ScVal | undefined;
+  /** The simulated transaction's Soroban resource footprint, when successful. */
+  transactionData?: rpc.Api.SimulateTransactionSuccessResponse['transactionData'] | undefined;
+  /** The raw simulation error, when the simulation failed. */
+  simulationError?: string | undefined;
+  /** Alias of `simulationError`, kept for convenience. */
+  error?: string | undefined;
+}
+
 export class SoroWillClient {
   private readonly server: SoroWillRpcServer;
   private readonly rpcPool: RpcEndpointPool;
@@ -1837,8 +1812,6 @@ export class SoroWillClient {
   private readonly deduplicateReads: boolean;
   /** Per-will status cache backing {@link SoroWillClient.willStatus} (#726). */
   private readonly statusCache = new Map<string, { status: WillStatus; expiresAt: number }>();
-  /** Cached deployed contract version backing {@link SoroWillClient.getContractVersion} (#792). */
-  private contractVersionCache: { version: string; expiresAt: number } | undefined;
   /**
    * Read simulations currently in flight, keyed by method + arguments +
    * request options, so identical concurrent reads share one RPC call (#619).
@@ -1947,9 +1920,6 @@ export class SoroWillClient {
       }
     }
     this.defaultPollIntervalMs = options.defaultPollIntervalMs ?? 5_000;
-    if (!Number.isFinite(this.defaultPollIntervalMs) || this.defaultPollIntervalMs <= 0) {
-      throw new RangeError('defaultPollIntervalMs must be a finite number greater than zero');
-    }
     this.webSocketFactory = options.webSocketFactory;
     this.fetchImpl = options.fetch ?? fetch;
 
@@ -1960,9 +1930,6 @@ export class SoroWillClient {
       void this.rpcPool.checkEndpointsHealth().catch(() => {});
     }
     this.timeoutMs = options.timeoutMs ?? 30_000;
-    if (!Number.isFinite(this.timeoutMs) || this.timeoutMs <= 0) {
-      throw new RangeError('timeoutMs must be greater than zero');
-    }
     this.queue = new RequestQueue({
       ...(options.maxConcurrentRequests === undefined
         ? {}
@@ -1985,33 +1952,14 @@ export class SoroWillClient {
     this.readCache = options.readCache === false ? undefined : new ReadCache(options.readCache);
     this.deduplicateReads = options.deduplicateReads ?? true;
     this.retryOptions = { ...DEFAULT_RETRY_OPTIONS, ...options.retry };
-    const { maxAttempts, initialDelayMs, maxDelayMs, backoffFactor } = this.retryOptions;
-    if (!Number.isInteger(maxAttempts) || maxAttempts <= 0) {
-      throw new RangeError('retry.maxAttempts must be a positive integer');
-    }
-    if (!Number.isFinite(initialDelayMs) || initialDelayMs < 0) {
-      throw new RangeError('retry.initialDelayMs must be a finite, non-negative number');
-    }
-    if (!Number.isFinite(maxDelayMs) || maxDelayMs < 0) {
-      throw new RangeError('retry.maxDelayMs must be a finite, non-negative number');
-    }
-    if (!Number.isFinite(backoffFactor) || backoffFactor < 1) {
-      throw new RangeError('retry.backoffFactor must be a finite number of at least 1');
-    }
     this.debug = options.debug ?? false;
     this.debugLogger = new DebugLogger(this.debug);
     this.autoFeeBumpOnTimeout = options.autoFeeBumpOnTimeout ?? false;
     this.transactionTimeoutSeconds = options.transactionTimeoutSeconds ?? 30;
-    if (!Number.isFinite(this.transactionTimeoutSeconds) || this.transactionTimeoutSeconds <= 0) {
-      throw new RangeError('transactionTimeoutSeconds must be a finite number greater than zero');
-    }
     this.deepFreeze = options.deepFreeze ?? false;
 
     this.specCacheTtlMs = options.specCacheTtlMs ?? Infinity;
     this.expectedContractVersion = options.expectedContractVersion;
-    if (this.specCacheTtlMs !== Infinity && (!Number.isFinite(this.specCacheTtlMs) || this.specCacheTtlMs <= 0)) {
-      throw new RangeError('specCacheTtlMs must be a finite number greater than zero, or Infinity');
-    }
 
     this.feeStatsCache = new Map();
 
@@ -2074,20 +2022,23 @@ export class SoroWillClient {
    * ```
    */
   on(
-    type: SoroWillLifecycleEvent | '*',
+    type: SoroWillLifecycleEvent['type'] | '*',
     listener: (event: SoroWillLifecycleEvent) => void,
   ): () => void {
     return this.lifecycleEvents.on(type, listener);
   }
 
   /** Removes a previously registered lifecycle listener. */
-  off(type: SoroWillLifecycleEvent | '*', listener: (event: SoroWillLifecycleEvent) => void): void {
+  off(
+    type: SoroWillLifecycleEvent['type'] | '*',
+    listener: (event: SoroWillLifecycleEvent) => void,
+  ): void {
     this.lifecycleEvents.off(type, listener);
   }
 
   /** Registers a listener that fires at most once for the given event type. */
   once(
-    type: SoroWillLifecycleEvent | '*',
+    type: SoroWillLifecycleEvent['type'] | '*',
     listener: (event: SoroWillLifecycleEvent) => void,
   ): () => void {
     return this.lifecycleEvents.once(type, listener);
@@ -2344,6 +2295,15 @@ export class SoroWillClient {
     // #537: fail fast when the check-in deadline would outlive the will
     // entry's storage TTL (archived before it can be triggered).
     validateCheckinPeriodDays(params.checkinPeriodDays);
+    // #718: The grace period must not outlive the check-in period, checked
+    // synchronously before any wallet/RPC call.
+    if (
+      Number.isFinite(params.gracePeriodDays) &&
+      Number.isFinite(params.checkinPeriodDays) &&
+      params.gracePeriodDays > params.checkinPeriodDays
+    ) {
+      throw new GracePeriodExceedsCheckinPeriodError(params.gracePeriodDays, params.checkinPeriodDays);
+    }
     // #699: Validate balance/amount > 0 synchronously before wallet/RPC calls.
     const amount = validateAmount(params.amount);
     await this.assertWalletNetwork({ networkPassphrase: this.networkPassphrase });
@@ -2387,43 +2347,6 @@ export class SoroWillClient {
     }
     const willId = decoded.toString();
     return { willId, txHash };
-  }
-
-  /**
-   * Adds funds to an existing will without replacing its configuration.
-   *
-   * Supports incremental partial top-ups: each call transfers exactly
-   * `amount` (in stroops) from the connected wallet to the will's token
-   * balance and returns the resulting balance.
-   *
-   * @param willId - The will to fund.
-   * @param amount - Amount to add, in stroops. Must be greater than zero.
-   * @param options - Optional request options (timeouts, retries, hooks).
-   * @returns The transaction hash, the funded amount and the new will balance.
-   * @throws {SoroWillError} If the transaction simulation/submission fails.
-   * @throws {WillNotFoundError} If the will does not exist.
-   */
-  async fundWill(
-    willId: string,
-    amount: bigint | number | string,
-    options?: RequestOptions,
-  ): Promise<{ txHash: string; amount: bigint; newBalance: bigint }> {
-    const normalizedWillId = validateWillId(willId);
-    const fundAmount = validateAmount(amount);
-    await this.assertWalletNetwork({ networkPassphrase: this.networkPassphrase });
-    const funder = await this.getWalletPublicKey();
-    const { txHash } = await this.invoke(
-      'fund_will',
-      {
-        funder,
-        will_id: normalizedWillId,
-        amount: fundAmount,
-      },
-      options,
-    );
-    const will = await this.getWill(normalizedWillId, options);
-    const newBalance = BigInt(will.amount);
-    return { txHash, amount: fundAmount, newBalance };
   }
 
   /**
@@ -2485,30 +2408,6 @@ export class SoroWillClient {
   }
 
   /**
-   * Starts the grace period for `willId` once the check-in deadline has passed.
-   *
-   * **Operation Type:** Write (State-changing)
-   *
-   * @remarks State-changing write operation. Builds, signs, and submits an on-chain transaction that modifies
-   * ledger state to transition the will from Active to Triggered. Requires a connected wallet to sign and consumes
-   * transaction fees.
-   *
-   * @param willId - The identifier of the will to trigger.
-   * @param options - Optional request options.
-   * @returns The transaction hash.
-   * @throws {SoroWillError} If the transaction simulation/submission fails.
-   * @throws {RequestTimeoutError} If the RPC request exceeds its configured timeout.
-   * @throws {WillNotFoundError} If the will does not exist.
-   * @throws {CheckinNotDueError} If the check-in deadline has not passed.
-   * @throws {Error} If the wallet is not connected or fails to sign.
-   *
-   * @example
-   * ```ts
-   * const { txHash } = await client.triggerWill('1');
-   * console.log(`Will triggered in transaction: ${txHash}`);
-   * ```
-   */
-  /**
    * Cancels an unconfirmed (still pending) transaction by replacing it with a
    * high-fee transaction that reuses the same source account and sequence
    * number (#788).
@@ -2559,7 +2458,13 @@ export class SoroWillClient {
     // Refuse to "cancel" a transaction that already reached the ledger: its
     // sequence number is consumed, so a replacement would be rejected.
     const existing = await this.rpc(
-      () => this.rpcPool.withFailover((server) => server.getTransaction(hash)),
+      () =>
+        this.rpcPool.withFailover((server) => {
+          if (typeof server.getTransaction !== 'function') {
+            throw new SoroWillError('The configured RPC server does not support getTransaction');
+          }
+          return server.getTransaction(hash);
+        }),
       options,
       'cancelPendingTransaction:getTransaction',
     );
@@ -2580,7 +2485,7 @@ export class SoroWillClient {
     // supersede it. The pending tx used `account.sequence + 1`; the account's
     // current sequence is that value once the original was accepted into the
     // mempool, so build from one below it.
-    const replacementSequence = (BigInt(account.sequence) - 1n).toString();
+    const replacementSequence = (BigInt(account.sequenceNumber()) - 1n).toString();
     const source = new Account(publicKey, replacementSequence);
     const baseFee = BigInt(BASE_FEE);
     const replacementFee = (await this.computeBumpedFee(baseFee, options)).toString();
@@ -2593,7 +2498,7 @@ export class SoroWillClient {
     // on the SoroWill contract, so the replacement only consumes the pending
     // transaction's sequence number.
     builder.addOperation(
-      stellarContract.Operation.manageData({
+      Operation.manageData({
         name: 'sorowill-cancel',
         value: '',
       }),
@@ -2641,6 +2546,30 @@ export class SoroWillClient {
     return { txHash: sendResponse.hash };
   }
 
+  /**
+   * Starts the grace period for `willId` once the check-in deadline has passed.
+   *
+   * **Operation Type:** Write (State-changing)
+   *
+   * @remarks State-changing write operation. Builds, signs, and submits an on-chain transaction that modifies
+   * ledger state to transition the will from Active to Triggered. Requires a connected wallet to sign and consumes
+   * transaction fees.
+   *
+   * @param willId - The identifier of the will to trigger.
+   * @param options - Optional request options.
+   * @returns The transaction hash.
+   * @throws {SoroWillError} If the transaction simulation/submission fails.
+   * @throws {RequestTimeoutError} If the RPC request exceeds its configured timeout.
+   * @throws {WillNotFoundError} If the will does not exist.
+   * @throws {CheckinNotDueError} If the check-in deadline has not passed.
+   * @throws {Error} If the wallet is not connected or fails to sign.
+   *
+   * @example
+   * ```ts
+   * const { txHash } = await client.triggerWill('1');
+   * console.log(`Will triggered in transaction: ${txHash}`);
+   * ```
+   */
   async triggerWill(willId: string, options?: RequestOptions): Promise<{ txHash: string }> {
     parseWillId(willId);
     await this.assertWalletNetwork({ networkPassphrase: this.networkPassphrase });
@@ -3148,6 +3077,60 @@ export class SoroWillClient {
   }
 
   /**
+   * Claims a released will's inheritance on behalf of the connected
+   * beneficiary (#724).
+   *
+   * Each attempt is bounded by a 30s timeout; a timed-out or failed attempt
+   * is retried with exponential backoff (1s, 2s, 4s, …) up to `maxRetries`
+   * times (default 3, i.e. 4 attempts total) before the last error is
+   * thrown.
+   *
+   * @param willId - The on-chain will ID.
+   * @param options - Optional request options, plus `maxRetries` to override
+   *   the default retry count.
+   * @throws {Error} The last attempt's error, once every retry is exhausted.
+   */
+  async claimWill(
+    willId: bigint,
+    options?: RequestOptions & { maxRetries?: number },
+  ): Promise<{ txHash: string; createdAt: number; returnValue: ScVal | undefined }> {
+    const maxRetries = options?.maxRetries ?? 3;
+    const attemptTimeoutMs = 30_000;
+    let attempt = 0;
+    let lastError: unknown;
+
+    while (attempt <= maxRetries) {
+      try {
+        const invokePromise = this.invoke('claim_will', { will_id: willId }, options);
+        // Only arm a real timer if the invocation is still pending after a
+        // microtask tick — an invocation that settles immediately (success
+        // or failure) must not pay for, or be racing against, a 30s timer.
+        const PENDING = Symbol('pending');
+        const immediate = await Promise.race([invokePromise, Promise.resolve(PENDING)]);
+        if (immediate !== PENDING) {
+          return immediate;
+        }
+        return await Promise.race([
+          invokePromise,
+          new Promise<never>((_, reject) => {
+            setTimeout(() => {
+              reject(new Error(`claimWill attempt timed out after ${attemptTimeoutMs}ms`));
+            }, attemptTimeoutMs);
+          }),
+        ]);
+      } catch (err) {
+        lastError = err;
+        attempt += 1;
+        if (attempt > maxRetries) break;
+        const delayMs = 1_000 * 2 ** (attempt - 1);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+
+    throw lastError;
+  }
+
+  /**
    * Creates several wills, one transaction per entry, submitted sequentially.
    *
    * This is not atomic: each will is created by its own transaction. Failures
@@ -3416,86 +3399,6 @@ export class SoroWillClient {
    */
   getActiveRpcUrl(): string {
     return this.rpcPool.getActiveRpcUrl();
-  }
-
-  /**
-   * Builds the Soroban `xdr.LedgerKey` for a contract storage entry on this
-   * client's contract, enabling advanced users to query contract state directly
-   * via `getLedgerEntries` or inspect ledger footprints for debugging.
-   *
-   * @param key - Storage key as an `xdr.ScVal` or symbol string (ignored when
-   *   `durability` is `'instance'`).
-   * @param options - Optional durability tier (`'persistent'`, `'temporary'`,
-   *   or `'instance'`). Defaults to `'persistent'`.
-   * @returns The constructed `xdr.LedgerKey` for the contract data entry.
-   * @throws {SoroWillError} If `durability` is invalid or `key` is missing/empty
-   *   for non-instance storage.
-   *
-   * @example
-   * ```ts
-   * const ledgerKey = client.getContractStorageLedgerKey('admin');
-   * const base64Key = ledgerKey.toXDR('base64');
-   * ```
-   */
-  getContractStorageLedgerKey(
-    key: xdr.ScVal | string,
-    options?: ContractStorageLedgerKeyOptions,
-  ): xdr.LedgerKey {
-    const durability = options?.durability ?? 'persistent';
-    const contractAddress = Address.fromString(this.contract.contractId()).toScAddress();
-
-    if (durability === 'instance') {
-      return xdr.LedgerKey.contractData(
-        new xdr.LedgerKeyContractData({
-          contract: contractAddress,
-          key: xdr.ScVal.scvLedgerKeyContractInstance(),
-          durability: xdr.ContractDataDurability.persistent(),
-        }),
-      );
-    }
-
-    if (durability !== 'persistent' && durability !== 'temporary') {
-      throw new SoroWillError(
-        `Invalid contract storage durability "${String(durability)}": expected "persistent", "temporary", or "instance"`,
-      );
-    }
-
-    let scKey: xdr.ScVal;
-    if (typeof key === 'string') {
-      if (key.length === 0) {
-        throw new SoroWillError('Contract storage key string must not be empty');
-      }
-      scKey = xdr.ScVal.scvSymbol(key);
-    } else if (key instanceof xdr.ScVal) {
-      scKey = key;
-    } else {
-      throw new SoroWillError('Contract storage key must be a non-empty string or an xdr.ScVal');
-    }
-
-    const xdrDurability =
-      durability === 'temporary'
-        ? xdr.ContractDataDurability.temporary()
-        : xdr.ContractDataDurability.persistent();
-
-    return xdr.LedgerKey.contractData(
-      new xdr.LedgerKeyContractData({
-        contract: contractAddress,
-        key: scKey,
-        durability: xdrDurability,
-      }),
-    );
-  }
-
-  /**
-   * Builds the Soroban `xdr.LedgerKey` for this contract's instance storage
-   * entry (`ScvLedgerKeyContractInstance`).
-   *
-   * @returns The constructed `xdr.LedgerKey` for the contract instance entry.
-   */
-  getContractInstanceLedgerKey(): xdr.LedgerKey {
-    return this.getContractStorageLedgerKey(xdr.ScVal.scvLedgerKeyContractInstance(), {
-      durability: 'instance',
-    });
   }
 
   /**
@@ -4110,17 +4013,17 @@ export class SoroWillClient {
     if (operations.length > 1) {
       throw new UnsupportedBatchSizeError(operations.length);
     }
-    if (operations[0].condition) {
-      const shouldRun = await operations[0].condition([]);
+    if (operations[0]!.when) {
+      const shouldRun = await operations[0]!.when!([]);
       if (!shouldRun) {
         return {
-          success: true,
+          success: false,
           txHash: '',
           createdAt: 0,
           results: [
             {
               index: 0,
-              method: operations[0].method,
+              method: operations[0]!.method,
               status: 'skipped',
               attempts: 0,
             },
@@ -4255,7 +4158,7 @@ export class SoroWillClient {
     const results: BatchOperationResult[] = [];
     let halted: Error | undefined;
 
-    for (const [index, { method, args, condition }] of operations.entries()) {
+    for (const [index, { method, args, when }] of operations.entries()) {
       if (!halted && requestOptions.signal?.aborted) {
         halted = new SoroWillError('Batch aborted before this operation was submitted', {
           cause: requestOptions.signal.reason,
@@ -4266,10 +4169,10 @@ export class SoroWillClient {
         continue;
       }
 
-      if (condition) {
+      if (when) {
         let shouldRun: boolean;
         try {
-          shouldRun = await condition(results);
+          shouldRun = await when(results);
         } catch (err) {
           const conditionError = err instanceof Error ? err : new Error(String(err));
           results.push({ index, method, status: 'failed', error: conditionError, attempts: 0 });
@@ -4911,7 +4814,7 @@ export class SoroWillClient {
         options.onError?.(err instanceof Error ? err : new Error(String(err)));
         if (!settled) {
           settled = true;
-          resolveSse(this.startPollingSubscription(listener, options));
+          resolveSse(await this.startPollingSubscription(listener, options));
           return;
         }
         scheduleReconnect();

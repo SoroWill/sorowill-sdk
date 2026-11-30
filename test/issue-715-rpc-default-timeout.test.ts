@@ -40,7 +40,7 @@ describe('Issue #715 — RPC timeouts', () => {
   it('rejects a hanging call instead of waiting forever', async () => {
     const pool = new RpcEndpointPool([URL], hangingServer(), 0, 50, 1, 1);
     const err = await pool
-      .withFailover((server) => server.getLatestLedger())
+      .withFailover((server) => server.getLatestLedger!())
       .catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(Error);
@@ -50,7 +50,7 @@ describe('Issue #715 — RPC timeouts', () => {
   it('timeout errors are distinguishable from network errors', async () => {
     const pool = new RpcEndpointPool([URL], hangingServer(), 0, 20, 1, 1);
     const timeoutErr = await pool
-      .withFailover((server) => server.getLatestLedger())
+      .withFailover((server) => server.getLatestLedger!())
       .catch((e: unknown) => e);
     const networkErr = new Error('fetch failed: ECONNREFUSED');
 
@@ -62,7 +62,7 @@ describe('Issue #715 — RPC timeouts', () => {
   it('a non-timeout failure is not reported as a timeout', async () => {
     const pool = new RpcEndpointPool([URL], failingServer('connection reset'), 0, 1_000, 1, 1);
     const err = await pool
-      .withFailover((server) => server.getLatestLedger())
+      .withFailover((server) => server.getLatestLedger!())
       .catch((e: unknown) => e);
 
     expect(isRpcTimeoutError(err)).toBe(false);

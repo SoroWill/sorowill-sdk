@@ -44,6 +44,13 @@ function createKeypairWalletAdapter(secretKey: string): WalletAdapter {
         networkPassphrase: Networks.TESTNET,
       };
     },
+    async reconnect() {
+      return {
+        publicKey,
+        network: 'testnet',
+        networkPassphrase: Networks.TESTNET,
+      };
+    },
     async disconnect() {},
     async getPublicKey() {
       return publicKey;
@@ -86,13 +93,13 @@ describe.skipIf(!TESTNET_INTEGRATION_ENABLED)(
       ownerClient = SoroWillClient.forNetwork('testnet', {
         contractId: TESTNET_CONTRACT_ID,
         rpcUrl: TESTNET_RPC_URL,
-        walletAdapter: createKeypairWalletAdapter(TESTNET_OWNER_SECRET),
+        wallet: createKeypairWalletAdapter(TESTNET_OWNER_SECRET),
       });
 
       beneficiaryClient = SoroWillClient.forNetwork('testnet', {
         contractId: TESTNET_CONTRACT_ID,
         rpcUrl: TESTNET_RPC_URL,
-        walletAdapter: createKeypairWalletAdapter(TESTNET_BENEFICIARY_SECRET),
+        wallet: createKeypairWalletAdapter(TESTNET_BENEFICIARY_SECRET),
       });
     });
 

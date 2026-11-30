@@ -20,6 +20,7 @@ const mockWills: Will[] = [
     status: WillStatus.Active,
     guardians: [],
     guardianVotes: 0,
+    releaseAfter: null,
   },
 ];
 

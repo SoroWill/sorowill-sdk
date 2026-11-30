@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { detectInjectedWallets } from '../src/wallet';
 
-type GlobalWithWindow = { window?: Record<string, unknown> };
+type GlobalWithWindow = { window?: Record<string, unknown> | undefined };
 
 function setWindow(value: Record<string, unknown> | undefined): void {
-  (globalThis as GlobalWithWindow).window = value;
+  (globalThis as unknown as GlobalWithWindow).window = value;
 }
 
 describe('Issue #723: injected wallet detection without the extension package', () => {

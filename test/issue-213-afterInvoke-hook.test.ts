@@ -18,7 +18,7 @@ const { freighterApiMock, mockState } = vi.hoisted(() => ({
       createdAt: 1_700_000_000,
       returnValue: 42n,
     })),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
     sendTransaction: vi.fn(async () => ({ hash: () => 'TX_HASH' })),
     simulateTransaction: vi.fn(async () => ({
       error: undefined,

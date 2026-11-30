@@ -15,8 +15,8 @@ describe('Issue #724: claimWill max retries and timeout handling', () => {
     vi.useFakeTimers();
     client = new SoroWillClient({ network: 'testnet', contractId: CONTRACT_ID });
     invoke = vi.fn();
-    vi.spyOn(client as unknown as { invoke: unknown }, 'invoke' as never).mockImplementation(
-      invoke as never,
+    vi.spyOn(client as unknown as { invoke: typeof invoke }, 'invoke').mockImplementation(
+      invoke as (...args: unknown[]) => unknown,
     );
   });
 
