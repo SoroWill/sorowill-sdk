@@ -554,3 +554,11 @@ export type {
   SanctionsEntry,
   SanctionsMatch,
 } from './compliance';
+
+export { Analytics } from './analytics';
+export type {
+  AnalyticsEvent,
+  AnalyticsOptions,
+  AnalyticsReport,
+  DashboardSeries,
+} from './analytics';
