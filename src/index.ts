@@ -523,3 +523,6 @@ export {
   withTimeoutDecorator,
 } from './decoratorPattern';
 export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
+
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';
