@@ -532,3 +532,6 @@ export type {
   ServiceWorkerRegistrationLike,
   ServiceWorkerSourceOptions,
 } from './serviceWorker';
+
+export { WorkerPool, WorkerTaskError } from './workerPool';
+export type { WorkerLike, WorkerPoolOptions } from './workerPool';
