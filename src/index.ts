@@ -508,3 +508,6 @@ export {
 export type { RpcTransaction } from './typeGuards';
 
 export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
+
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
