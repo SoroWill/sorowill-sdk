@@ -540,3 +540,6 @@ export {
   stroopsToDecimal,
 } from './transformers';
 export type { TransformFn } from './transformers';
+
+export { DIContainer, DIError } from './container';
+export type { Factory, RegistrationOptions, Token } from './container';
