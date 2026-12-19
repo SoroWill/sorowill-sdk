@@ -543,3 +543,14 @@ export {
   verifyMerkleProof,
 } from './privacy';
 export type { Commitment, MerkleProofStep, MerkleTree } from './privacy';
+
+export { KycError, KycWorkflow, SanctionsScreen, screenTransaction } from './compliance';
+export type {
+  AmlAlert,
+  AmlRules,
+  AmlTransaction,
+  KycEvent,
+  KycStatus,
+  SanctionsEntry,
+  SanctionsMatch,
+} from './compliance';
