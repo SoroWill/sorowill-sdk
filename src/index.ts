@@ -507,20 +507,22 @@ export {
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
 
-export { SharedCounter, SharedLock, SharedMemoryRegion, isSharedMemorySupported } from './sharedMemory';
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
 
-export { WasmError, WasmModule, WasmModuleCache, isWasmSupported, loadWasmModule } from './wasm';
-export type { WasmSource } from './wasm';
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
 
 export {
-  isSimdSupported,
-  scalar as scalarVectorOps,
-  vectorAdd,
-  vectorDot,
-  vectorMul,
-  vectorSum,
-} from './simd';
-export type { NumericArray } from './simd';
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
 
-export { CpuCompute, GpuError, WebGlCompute, createCompute, isGpuAvailable } from './gpu';
-export type { GpuComputeBackend } from './gpu';
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';
