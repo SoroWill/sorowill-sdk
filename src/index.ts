@@ -506,3 +506,6 @@ export {
   isWillStatus,
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
+
+export { LazyModuleError, LazyModuleRegistry } from './lazyModules';
+export type { LazyModuleStats, ModuleLoader } from './lazyModules';
