@@ -507,31 +507,22 @@ export {
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
 
-export { LazyModuleError, LazyModuleRegistry } from './lazyModules';
-export type { LazyModuleStats, ModuleLoader } from './lazyModules';
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
+
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
 
 export {
-  FederatedModuleRegistry,
-  FederationError,
-  compareVersions,
-  parseVersion,
-  versionSatisfies,
-} from './federation';
-export type { Importer, RemoteModule, SemVer } from './federation';
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
 
-export {
-  OfflineQueue,
-  generateServiceWorkerSource,
-  isServiceWorkerSupported,
-  registerServiceWorker,
-  requestBackgroundSync,
-} from './serviceWorker';
-export type {
-  QueuedOperation,
-  ServiceWorkerContainerLike,
-  ServiceWorkerRegistrationLike,
-  ServiceWorkerSourceOptions,
-} from './serviceWorker';
-
-export { WorkerPool, WorkerTaskError } from './workerPool';
-export type { WorkerLike, WorkerPoolOptions } from './workerPool';
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';
