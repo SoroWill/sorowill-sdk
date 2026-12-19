@@ -519,3 +519,11 @@ export {
   transactionBuilder,
 } from './transactionBuilder';
 export type { PlanMemo, PlannedOperation, TransactionPlan } from './transactionBuilder';
+
+export { MiddlewareChain } from './middleware';
+export type {
+  ErrorMiddleware,
+  MiddlewareRequest,
+  RequestMiddleware,
+  ResponseMiddleware,
+} from './middleware';
