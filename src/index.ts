@@ -517,3 +517,6 @@ export type {
   XRSupport,
   XRSystemLike,
 } from './xr';
+
+export { VoiceController } from './voice';
+export type { VoiceCommandMatch, VoiceEnvironment } from './voice';
