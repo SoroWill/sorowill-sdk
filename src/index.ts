@@ -521,3 +521,6 @@ export {
   vectorSum,
 } from './simd';
 export type { NumericArray } from './simd';
+
+export { CpuCompute, GpuError, WebGlCompute, createCompute, isGpuAvailable } from './gpu';
+export type { GpuComputeBackend } from './gpu';
