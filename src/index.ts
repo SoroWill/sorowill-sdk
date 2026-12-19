@@ -509,3 +509,13 @@ export type { RpcTransaction } from './typeGuards';
 
 export { AuditLogger, redactAuditValue } from './audit';
 export type { AuditEntry, AuditLoggerOptions, AuditSink, AuditVerbosity } from './audit';
+
+export {
+  DEFAULT_BUILDER_FEE,
+  DEFAULT_BUILDER_TIMEOUT_SECONDS,
+  MAX_BUILDER_OPERATIONS,
+  TransactionBuilderError,
+  TransactionPlanBuilder,
+  transactionBuilder,
+} from './transactionBuilder';
+export type { PlanMemo, PlannedOperation, TransactionPlan } from './transactionBuilder';
