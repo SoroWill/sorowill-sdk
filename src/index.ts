@@ -530,3 +530,16 @@ export type {
   VerifiableCredential,
   VerificationResult,
 } from './identity';
+
+export {
+  buildMerkleTree,
+  commit,
+  maskAddress,
+  maskAmount,
+  merkleProof,
+  randomSalt,
+  redactFields,
+  verifyCommitment,
+  verifyMerkleProof,
+} from './privacy';
+export type { Commitment, MerkleProofStep, MerkleTree } from './privacy';
