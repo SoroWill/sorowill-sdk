@@ -509,3 +509,12 @@ export type { RpcTransaction } from './typeGuards';
 
 export { LazyModuleError, LazyModuleRegistry } from './lazyModules';
 export type { LazyModuleStats, ModuleLoader } from './lazyModules';
+
+export {
+  FederatedModuleRegistry,
+  FederationError,
+  compareVersions,
+  parseVersion,
+  versionSatisfies,
+} from './federation';
+export type { Importer, RemoteModule, SemVer } from './federation';
