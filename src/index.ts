@@ -506,3 +506,16 @@ export {
   isWillStatus,
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
+
+export {
+  DecoratorValidationError,
+  applyMethodDecorators,
+  getClassTags,
+  logCalls,
+  memoize,
+  retryOnError,
+  sealed,
+  tagClass,
+  validateParams,
+} from './decorators';
+export type { SdkMethodDecorator, ParameterValidator } from './decorators';
