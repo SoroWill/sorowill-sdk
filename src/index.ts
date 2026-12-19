@@ -506,3 +506,25 @@ export {
   isWillStatus,
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
+
+export {
+  emitDeprecationWarning,
+  getMigrationPath,
+  resetDeprecationWarnings,
+  resolveCompatAlias,
+} from './compat';
+export type { CompatMapping } from './compat';
+
+export { detectCapabilities, loadPolyfills } from './polyfills';
+export type { PolyfillLoadResult, RuntimeCapabilities } from './polyfills';
+
+export { createBuildOptimizationConfig, optimizeBundleChunks } from './buildOpt';
+export type { BuildOptimizationOptions, BundleChunkReport } from './buildOpt';
+
+export {
+  configureTracing,
+  extractTraceContext,
+  injectTraceContext,
+  shouldSampleTrace,
+} from './tracing';
+export type { TraceContext, TraceExporterType, TracingConfig } from './tracing';
