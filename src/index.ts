@@ -529,3 +529,20 @@ export type {
   GesturePoint,
   SwipeDirection,
 } from './gestures';
+
+export {
+  BiometricError,
+  authenticateBiometric,
+  authenticateWithFallback,
+  availableBiometricMethods,
+  isWebAuthnSupported,
+  registerBiometric,
+} from './biometrics';
+export type {
+  AuthenticateOptions,
+  BiometricAssertion,
+  BiometricMethod,
+  BiometricRegistration,
+  FallbackResult,
+  RegisterOptions,
+} from './biometrics';
