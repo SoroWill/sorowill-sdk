@@ -527,3 +527,6 @@ export type {
   RequestMiddleware,
   ResponseMiddleware,
 } from './middleware';
+
+export { PluginError, PluginRegistry } from './plugins';
+export type { PluginHost, PluginSource, SoroWillPlugin } from './plugins';
