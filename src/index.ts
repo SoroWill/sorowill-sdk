@@ -511,3 +511,13 @@ export { SharedCounter, SharedLock, SharedMemoryRegion, isSharedMemorySupported 
 
 export { WasmError, WasmModule, WasmModuleCache, isWasmSupported, loadWasmModule } from './wasm';
 export type { WasmSource } from './wasm';
+
+export {
+  isSimdSupported,
+  scalar as scalarVectorOps,
+  vectorAdd,
+  vectorDot,
+  vectorMul,
+  vectorSum,
+} from './simd';
+export type { NumericArray } from './simd';
