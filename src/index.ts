@@ -507,58 +507,22 @@ export {
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
 
-export {
-  IdentityError,
-  buildDidDocument,
-  canonicalJson,
-  createDid,
-  credentialPayload,
-  issueCredential,
-  keypairSigner,
-  keypairVerifier,
-  parseDid,
-  verifyCredential,
-} from './identity';
-export type {
-  CredentialClaims,
-  CredentialSigner,
-  DidDocument,
-  DidNetwork,
-  IssueOptions,
-  ParsedDid,
-  SignatureVerifier,
-  VerifiableCredential,
-  VerificationResult,
-} from './identity';
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
+
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
 
 export {
-  buildMerkleTree,
-  commit,
-  maskAddress,
-  maskAmount,
-  merkleProof,
-  randomSalt,
-  redactFields,
-  verifyCommitment,
-  verifyMerkleProof,
-} from './privacy';
-export type { Commitment, MerkleProofStep, MerkleTree } from './privacy';
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
 
-export { KycError, KycWorkflow, SanctionsScreen, screenTransaction } from './compliance';
-export type {
-  AmlAlert,
-  AmlRules,
-  AmlTransaction,
-  KycEvent,
-  KycStatus,
-  SanctionsEntry,
-  SanctionsMatch,
-} from './compliance';
-
-export { Analytics } from './analytics';
-export type {
-  AnalyticsEvent,
-  AnalyticsOptions,
-  AnalyticsReport,
-  DashboardSeries,
-} from './analytics';
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';

@@ -33,4 +33,23 @@ describe('resolveSoroWillConfig', () => {
     expect(config.contractId).toBe('CCUSTOM');
     expect(config.rpcUrl).toBe('https://custom.example.com');
   });
+
+  it('resolves both explicitly selected supported networks with network-specific defaults', () => {
+    for (const network of ['testnet', 'mainnet'] as const) {
+      const config = resolveSoroWillConfig({ network });
+
+      expect(config).toEqual({
+        network,
+        contractId: DEFAULT_CONTRACT_IDS[network],
+        rpcUrl: `https://rpc-${network}.stellar.org`,
+      });
+    }
+  });
+
+  it('preserves caller supplied values when they are empty strings', () => {
+    const config = resolveSoroWillConfig({ contractId: '', rpcUrl: '' });
+
+    expect(config.contractId).toBe('');
+    expect(config.rpcUrl).toBe('');
+  });
 });
