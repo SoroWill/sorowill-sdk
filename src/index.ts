@@ -506,3 +506,5 @@ export {
   isWillStatus,
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
+
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
