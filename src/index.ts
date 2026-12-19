@@ -531,3 +531,12 @@ export {
   schema,
 } from './validationSchema';
 export type { CustomValidator, SchemaIssue, SchemaResult } from './validationSchema';
+
+export {
+  TransformError,
+  TransformerRegistry,
+  decimalToStroops,
+  mapKeys,
+  stroopsToDecimal,
+} from './transformers';
+export type { TransformFn } from './transformers';
