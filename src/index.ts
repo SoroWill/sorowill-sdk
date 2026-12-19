@@ -506,3 +506,14 @@ export {
   isWillStatus,
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
+
+export { XRNotSupportedError, XRSessionManager, detectXRSupport, interactionModel } from './xr';
+export type {
+  XRInputSourceLike,
+  XRInteractionHandlers,
+  XRMode,
+  XRSessionLike,
+  XRStartOptions,
+  XRSupport,
+  XRSystemLike,
+} from './xr';
