@@ -507,26 +507,22 @@ export {
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
 
-export { AuditLogger, redactAuditValue } from './audit';
-export type { AuditEntry, AuditLoggerOptions, AuditSink, AuditVerbosity } from './audit';
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
+
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
 
 export {
-  DEFAULT_BUILDER_FEE,
-  DEFAULT_BUILDER_TIMEOUT_SECONDS,
-  MAX_BUILDER_OPERATIONS,
-  TransactionBuilderError,
-  TransactionPlanBuilder,
-  transactionBuilder,
-} from './transactionBuilder';
-export type { PlanMemo, PlannedOperation, TransactionPlan } from './transactionBuilder';
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
 
-export { MiddlewareChain } from './middleware';
-export type {
-  ErrorMiddleware,
-  MiddlewareRequest,
-  RequestMiddleware,
-  ResponseMiddleware,
-} from './middleware';
-
-export { PluginError, PluginRegistry } from './plugins';
-export type { PluginHost, PluginSource, SoroWillPlugin } from './plugins';
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';
