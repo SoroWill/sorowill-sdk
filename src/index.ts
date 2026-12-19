@@ -511,3 +511,15 @@ export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
 
 export { weaveAspects } from './aspects';
 export type { Aspect, JoinPoint } from './aspects';
+
+export {
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
