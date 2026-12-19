@@ -506,3 +506,6 @@ export {
   isWillStatus,
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
+
+export { AuditLogger, redactAuditValue } from './audit';
+export type { AuditEntry, AuditLoggerOptions, AuditSink, AuditVerbosity } from './audit';
