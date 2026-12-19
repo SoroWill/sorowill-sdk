@@ -520,3 +520,12 @@ export type {
 
 export { VoiceController } from './voice';
 export type { VoiceCommandMatch, VoiceEnvironment } from './voice';
+
+export { GestureRecognizer } from './gestures';
+export type {
+  GestureEvent,
+  GestureMatcher,
+  GestureOptions,
+  GesturePoint,
+  SwipeDirection,
+} from './gestures';
