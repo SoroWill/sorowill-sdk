@@ -519,3 +519,15 @@ export {
   validateParams,
 } from './decorators';
 export type { SdkMethodDecorator, ParameterValidator } from './decorators';
+
+export {
+  ArraySchema,
+  BooleanSchema,
+  NumberSchema,
+  ObjectSchema,
+  Schema,
+  SchemaValidationError,
+  StringSchema,
+  schema,
+} from './validationSchema';
+export type { CustomValidator, SchemaIssue, SchemaResult } from './validationSchema';
