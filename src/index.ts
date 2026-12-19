@@ -507,24 +507,22 @@ export {
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
 
-export {
-  emitDeprecationWarning,
-  getMigrationPath,
-  resetDeprecationWarnings,
-  resolveCompatAlias,
-} from './compat';
-export type { CompatMapping } from './compat';
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
 
-export { detectCapabilities, loadPolyfills } from './polyfills';
-export type { PolyfillLoadResult, RuntimeCapabilities } from './polyfills';
-
-export { createBuildOptimizationConfig, optimizeBundleChunks } from './buildOpt';
-export type { BuildOptimizationOptions, BundleChunkReport } from './buildOpt';
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
 
 export {
-  configureTracing,
-  extractTraceContext,
-  injectTraceContext,
-  shouldSampleTrace,
-} from './tracing';
-export type { TraceContext, TraceExporterType, TracingConfig } from './tracing';
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
+
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';
