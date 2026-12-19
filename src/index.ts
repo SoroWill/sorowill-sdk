@@ -508,3 +508,6 @@ export {
 export type { RpcTransaction } from './typeGuards';
 
 export { SharedCounter, SharedLock, SharedMemoryRegion, isSharedMemorySupported } from './sharedMemory';
+
+export { WasmError, WasmModule, WasmModuleCache, isWasmSupported, loadWasmModule } from './wasm';
+export type { WasmSource } from './wasm';
