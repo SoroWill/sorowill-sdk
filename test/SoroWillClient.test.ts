@@ -234,6 +234,27 @@ describe('SoroWillClient', () => {
     expect((client as unknown as { eventStreamUrl: string }).eventStreamUrl).toBe('wss://stream.example/events');
   });
 
+  it('loads the required environment configuration and applies optional defaults', () => {
+    const client = SoroWillClient.fromEnv({
+      SOROWILL_NETWORK: 'testnet',
+      SOROWILL_CONTRACT_ID: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
+    });
+
+    expect(client).toBeInstanceOf(SoroWillClient);
+    expect(mockState.createdServerUrls).toContain('https://soroban-testnet.stellar.org');
+  });
+
+  it('rejects missing and invalid required environment configuration', () => {
+    expect(() => SoroWillClient.fromEnv({})).toThrow('SOROWILL_NETWORK must be set to "testnet" or "mainnet"');
+    expect(() => SoroWillClient.fromEnv({
+      SOROWILL_NETWORK: 'testnet',
+    })).toThrow('SOROWILL_CONTRACT_ID must be set');
+    expect(() => SoroWillClient.fromEnv({
+      SOROWILL_NETWORK: 'development',
+      SOROWILL_CONTRACT_ID: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
+    })).toThrow('SOROWILL_NETWORK must be set to "testnet" or "mainnet"');
+  });
+
   it('supports client-side pagination for owner listings across multiple pages', async () => {
     mockState.simulateTransaction.mockResolvedValue({
       result: { retval: [rawWill(1), rawWill(2), rawWill(3)] },
