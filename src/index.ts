@@ -507,39 +507,22 @@ export {
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
 
-export {
-  DecoratorValidationError,
-  applyMethodDecorators,
-  getClassTags,
-  logCalls,
-  memoize,
-  retryOnError,
-  sealed,
-  tagClass,
-  validateParams,
-} from './decorators';
-export type { SdkMethodDecorator, ParameterValidator } from './decorators';
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
+
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
 
 export {
-  ArraySchema,
-  BooleanSchema,
-  NumberSchema,
-  ObjectSchema,
-  Schema,
-  SchemaValidationError,
-  StringSchema,
-  schema,
-} from './validationSchema';
-export type { CustomValidator, SchemaIssue, SchemaResult } from './validationSchema';
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
 
-export {
-  TransformError,
-  TransformerRegistry,
-  decimalToStroops,
-  mapKeys,
-  stroopsToDecimal,
-} from './transformers';
-export type { TransformFn } from './transformers';
-
-export { DIContainer, DIError } from './container';
-export type { Factory, RegistrationOptions, Token } from './container';
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';
