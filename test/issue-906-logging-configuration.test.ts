@@ -47,4 +47,18 @@ describe('Logging configuration (#906)', () => {
     expect(logSpy).not.toHaveBeenCalled();
     expect(warnSpy).not.toHaveBeenCalled();
   });
+
+  it('applies the configured minimum level to each entry', () => {
+    process.env['SOROWILL_LOG_LEVEL'] = 'info';
+    const logger = new DebugLogger(true);
+    logger.logSimulation('checkIn', 'will-1', '100');
+    logger.logOperationBuild('checkIn', 'will-1');
+    logger.logError('checkIn', 'will-1', 'request failed');
+
+    expect(logSpy).toHaveBeenCalledTimes(2);
+    expect(logSpy.mock.calls.map(([output]) => JSON.parse(output as string).level)).toEqual([
+      'operation-build',
+      'error',
+    ]);
+  });
 });
