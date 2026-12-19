@@ -507,42 +507,22 @@ export {
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
 
-export { XRNotSupportedError, XRSessionManager, detectXRSupport, interactionModel } from './xr';
-export type {
-  XRInputSourceLike,
-  XRInteractionHandlers,
-  XRMode,
-  XRSessionLike,
-  XRStartOptions,
-  XRSupport,
-  XRSystemLike,
-} from './xr';
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
 
-export { VoiceController } from './voice';
-export type { VoiceCommandMatch, VoiceEnvironment } from './voice';
-
-export { GestureRecognizer } from './gestures';
-export type {
-  GestureEvent,
-  GestureMatcher,
-  GestureOptions,
-  GesturePoint,
-  SwipeDirection,
-} from './gestures';
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
 
 export {
-  BiometricError,
-  authenticateBiometric,
-  authenticateWithFallback,
-  availableBiometricMethods,
-  isWebAuthnSupported,
-  registerBiometric,
-} from './biometrics';
-export type {
-  AuthenticateOptions,
-  BiometricAssertion,
-  BiometricMethod,
-  BiometricRegistration,
-  FallbackResult,
-  RegisterOptions,
-} from './biometrics';
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
+
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';
