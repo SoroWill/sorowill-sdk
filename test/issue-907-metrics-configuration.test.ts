@@ -54,4 +54,33 @@ describe('Metrics configuration (#907)', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     reporter.stop();
   });
+
+  it('includes only aggregate counters and error codes in the exported payload', async () => {
+    const collector = new MetricsCollector();
+    collector.recordOperation(operation('checkIn', { success: false, error: 'RPC_TIMEOUT' }));
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    const reporter = new MetricsReporter(collector, {
+      endpoint: 'https://metrics.example.test',
+      enabled: true,
+      sdkVersion: '1.0.0',
+      fetchImpl,
+    });
+
+    expect(await reporter.flush()).toBe(true);
+    const [, request] = fetchImpl.mock.calls[0]!;
+    const payload = JSON.parse(request.body as string);
+    expect(payload.sdkVersion).toBe('1.0.0');
+    expect(payload.operations).toEqual([
+      expect.objectContaining({
+        operationName: 'checkIn',
+        totalCount: 1,
+        successCount: 0,
+        errorCount: 1,
+        errorCodes: { RPC_TIMEOUT: 1 },
+      }),
+    ]);
+    expect(JSON.stringify(payload)).not.toContain('startTimeMs');
+    expect(JSON.stringify(payload)).not.toContain('endTimeMs');
+    reporter.stop();
+  });
 });
