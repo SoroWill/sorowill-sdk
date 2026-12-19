@@ -506,3 +506,27 @@ export {
   isWillStatus,
 } from './typeGuards';
 export type { RpcTransaction } from './typeGuards';
+
+export {
+  IdentityError,
+  buildDidDocument,
+  canonicalJson,
+  createDid,
+  credentialPayload,
+  issueCredential,
+  keypairSigner,
+  keypairVerifier,
+  parseDid,
+  verifyCredential,
+} from './identity';
+export type {
+  CredentialClaims,
+  CredentialSigner,
+  DidDocument,
+  DidNetwork,
+  IssueOptions,
+  ParsedDid,
+  SignatureVerifier,
+  VerifiableCredential,
+  VerificationResult,
+} from './identity';
