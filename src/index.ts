@@ -518,3 +518,17 @@ export {
   versionSatisfies,
 } from './federation';
 export type { Importer, RemoteModule, SemVer } from './federation';
+
+export {
+  OfflineQueue,
+  generateServiceWorkerSource,
+  isServiceWorkerSupported,
+  registerServiceWorker,
+  requestBackgroundSync,
+} from './serviceWorker';
+export type {
+  QueuedOperation,
+  ServiceWorkerContainerLike,
+  ServiceWorkerRegistrationLike,
+  ServiceWorkerSourceOptions,
+} from './serviceWorker';
