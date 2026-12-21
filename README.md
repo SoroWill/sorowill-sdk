@@ -228,6 +228,10 @@ console.log(will.status, will.balance, will.beneficiaries);
 - [Best practices](./docs/BEST_PRACTICES.md): rate limits, caching, batching, and performance
 - [Troubleshooting](./docs/TROUBLESHOOTING.md): common errors and how to fix them
 - [Migration guide](./docs/MIGRATION.md): upgrading from v0.0.x to v0.1.x
+- [Integrity checks](./docs/INTEGRITY.md): input validation, response verification, and signature checks
+- [Atomicity](./docs/ATOMICITY.md): transaction atomicity guarantees and Soroban's one-operation limit
+- [Durability](./docs/DURABILITY.md): retries, caching, polling, and surviving transient failures
+- [Isolation](./docs/ISOLATION.md): client, network, signer, and event-subscription isolation
 
 ## API Reference
 
