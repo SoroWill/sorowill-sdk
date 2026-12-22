@@ -42,8 +42,8 @@ export class ObjectPool<T extends object> {
   private readonly idle: T[] = [];
   private readonly inUse = new Set<T>();
   private readonly waiters: Array<{ resolve: (item: T) => void; reject: (e: unknown) => void }> = [];
-  private readonly max: number;
-  private readonly min: number;
+  private max: number;
+  private min: number;
   private pending = 0;
   private acquiredCount = 0;
   private createdCount = 0;
@@ -92,6 +92,37 @@ export class ObjectPool<T extends object> {
       return await fn(item);
     } finally {
       await this.release(item);
+    }
+  }
+
+  /** Current maximum number of objects the pool may hold alive at once. */
+  get maxSize(): number {
+    return this.max;
+  }
+
+  /**
+   * Changes the pool capacity (#951). Shrinking destroys idle objects beyond the
+   * new limit (in-use objects are trimmed on release); growing immediately builds
+   * objects for any waiting acquirers.
+   */
+  async resize(max: number): Promise<void> {
+    if (!Number.isInteger(max) || max < 1) {
+      throw new RangeError(`max must be a positive integer, received ${max}`);
+    }
+    if (this.closed) throw new PoolClosedError();
+    this.max = max;
+    this.min = Math.min(this.min, max);
+    while (this.size() > this.max && this.idle.length > 0) {
+      const item = this.idle.pop()!;
+      await this.options.destroy?.(item);
+    }
+    while (this.waiters.length > 0 && this.size() < this.max) {
+      const waiter = this.waiters.shift()!;
+      try {
+        waiter.resolve(await this.build('use'));
+      } catch (error) {
+        waiter.reject(error);
+      }
     }
   }
 

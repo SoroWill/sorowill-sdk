@@ -526,3 +526,5 @@ export type { Component as DecoratedComponent, ComponentDecorator } from './deco
 
 export { ObjectPool, PoolClosedError } from './objectPool';
 export type { ObjectPoolOptions, PoolStats } from './objectPool';
+export { PoolManager, DEFAULT_POOL_MANAGER_CAPACITY } from './resourcePool';
+export type { NamedPoolOptions, NamedPoolStats, PoolManagerOptions } from './resourcePool';
