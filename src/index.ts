@@ -526,3 +526,28 @@ export type { Component as DecoratedComponent, ComponentDecorator } from './deco
 
 export { ObjectPool, PoolClosedError } from './objectPool';
 export type { ObjectPoolOptions, PoolStats } from './objectPool';
+
+export {
+  KNNClassifier,
+  NaiveBayes,
+  LogisticClassifier,
+  ClassificationError,
+  accuracy,
+  confusionMatrix,
+  classificationReport,
+  crossValidate,
+  fitScaler,
+  applyScaler,
+} from './classification';
+export type {
+  Classifier,
+  ClassMetrics,
+  ClassificationReport,
+  CrossValidateOptions,
+  CrossValidationResult,
+  FoldResult,
+  KNNOptions,
+  LabelledItem,
+  LogisticOptions,
+  NaiveBayesOptions,
+} from './classification';
