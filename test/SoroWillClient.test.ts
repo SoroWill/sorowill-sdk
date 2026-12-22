@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { freighterApiMock, mockState } = vi.hoisted(() => ({
   freighterApiMock: {
-    getAddress: vi.fn(async () => ({ address: 'GTESTACCOUNT', error: undefined })),
+    getAddress: vi.fn(async () => ({ address: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', error: undefined })),
     requestAccess: vi.fn(),
-    getNetworkDetails: vi.fn(),
+    getNetworkDetails: vi.fn().mockResolvedValue({ network: 'TESTNET', networkPassphrase: 'TESTNET' }),
     isConnected: vi.fn(),
     signTransaction: vi.fn(),
   },
@@ -14,7 +14,7 @@ const { freighterApiMock, mockState } = vi.hoisted(() => ({
     getAccount: vi.fn(async (publicKey: string) => ({ accountId: publicKey, sequence: '1' })),
     getContractWasmByContractId: vi.fn(async () => new Uint8Array()),
     pollTransaction: vi.fn(),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
     sendTransaction: vi.fn(),
     simulateTransaction: vi.fn(),
   },
@@ -24,7 +24,11 @@ vi.mock('@stellar/freighter-api', () => ({
   default: freighterApiMock,
 }));
 
-vi.mock('@stellar/stellar-sdk', () => {
+vi.mock('@stellar/stellar-sdk', async () => {
+  const { StrKey } = await vi.importActual<typeof import('@stellar/stellar-sdk')>(
+    '@stellar/stellar-sdk',
+  );
+
   class MockAccount {
     constructor(
       public readonly accountId: string,
@@ -86,7 +90,7 @@ vi.mock('@stellar/stellar-sdk', () => {
         fee: this.options.fee,
         networkPassphrase: this.options.networkPassphrase,
         operation: this.operation,
-        toXDR: () => 'TX_XDR',
+        toXDR: () => 'VFNfWERSLQo=',
       };
     }
 
@@ -97,7 +101,7 @@ vi.mock('@stellar/stellar-sdk', () => {
 
   class MockTransaction {
     toXDR(): string {
-      return 'TX_XDR';
+      return 'VFNfWERSLQo=';
     }
   }
 
@@ -107,6 +111,7 @@ vi.mock('@stellar/stellar-sdk', () => {
     Account: MockAccount,
     BASE_FEE: '100',
     Contract: MockContract,
+    StrKey,
     Networks: {
       PUBLIC: 'PUBLIC',
       TESTNET: 'TESTNET',
@@ -169,6 +174,7 @@ vi.mock('@stellar/stellar-sdk', () => {
 
 import { SoroWillClient } from '../src/SoroWillClient';
 import { WillStatus, WillErrorCode, type EventSubscription, type SoroWillEvent } from '../src/types';
+import { WebSocketNotConfiguredError } from '../src/errors';
 
 function rawWill(id: number): {
   balance: bigint;
@@ -215,7 +221,7 @@ describe('SoroWillClient', () => {
   it('constructs from environment variables', () => {
     const client = SoroWillClient.fromEnv({
       SOROWILL_NETWORK: 'mainnet',
-      SOROWILL_CONTRACT_ID: 'CCONTRACT',
+      SOROWILL_CONTRACT_ID: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
       SOROWILL_RPC_URL: 'https://rpc.example',
       SOROWILL_EVENT_RPC_URL: 'https://rpc-events.example',
       SOROWILL_EVENT_STREAM_URL: 'wss://stream.example/events',
@@ -228,17 +234,38 @@ describe('SoroWillClient', () => {
     expect((client as unknown as { eventStreamUrl: string }).eventStreamUrl).toBe('wss://stream.example/events');
   });
 
+  it('loads the required environment configuration and applies optional defaults', () => {
+    const client = SoroWillClient.fromEnv({
+      SOROWILL_NETWORK: 'testnet',
+      SOROWILL_CONTRACT_ID: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
+    });
+
+    expect(client).toBeInstanceOf(SoroWillClient);
+    expect(mockState.createdServerUrls).toContain('https://soroban-testnet.stellar.org');
+  });
+
+  it('rejects missing and invalid required environment configuration', () => {
+    expect(() => SoroWillClient.fromEnv({})).toThrow('SOROWILL_NETWORK must be set to "testnet" or "mainnet"');
+    expect(() => SoroWillClient.fromEnv({
+      SOROWILL_NETWORK: 'testnet',
+    })).toThrow('SOROWILL_CONTRACT_ID must be set');
+    expect(() => SoroWillClient.fromEnv({
+      SOROWILL_NETWORK: 'development',
+      SOROWILL_CONTRACT_ID: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
+    })).toThrow('SOROWILL_NETWORK must be set to "testnet" or "mainnet"');
+  });
+
   it('supports client-side pagination for owner listings across multiple pages', async () => {
     mockState.simulateTransaction.mockResolvedValue({
       result: { retval: [rawWill(1), rawWill(2), rawWill(3)] },
     });
 
-    const client = new SoroWillClient({ network: 'testnet', contractId: 'CCONTRACT' });
-    const firstPage = await client.getWillsByOwner('GOWNER', { pageSize: 2 });
+    const client = new SoroWillClient({ network: 'testnet', contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR' });
+    const firstPage = await client.getWillsByOwner('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', { pageSize: 2 });
     if (Array.isArray(firstPage)) throw new Error('Expected paginated result');
     const secondPageOpts: Record<string, unknown> = { pageSize: 2 };
     if (firstPage.nextCursor) secondPageOpts.cursor = firstPage.nextCursor;
-    const secondPage = await client.getWillsByOwner('GOWNER', secondPageOpts as never);
+    const secondPage = await client.getWillsByOwner('GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', secondPageOpts as never);
     if (Array.isArray(secondPage)) throw new Error('Expected paginated result');
 
     expect(firstPage.wills.map((will: { id: string }) => will.id)).toEqual(['1', '2']);
@@ -252,12 +279,12 @@ describe('SoroWillClient', () => {
       result: { retval: [rawWill(4), rawWill(5), rawWill(6)] },
     });
 
-    const client = new SoroWillClient({ network: 'testnet', contractId: 'CCONTRACT' });
-    const firstPage = await client.getWillsByBeneficiary('GBEN', { pageSize: 1 });
+    const client = new SoroWillClient({ network: 'testnet', contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR' });
+    const firstPage = await client.getWillsByBeneficiary('GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', { pageSize: 1 });
     if (Array.isArray(firstPage)) throw new Error('Expected paginated result');
     const secondPageOptsB: Record<string, unknown> = { pageSize: 1 };
     if (firstPage.nextCursor) secondPageOptsB.cursor = firstPage.nextCursor;
-    const secondPage = await client.getWillsByBeneficiary('GBEN', secondPageOptsB as never);
+    const secondPage = await client.getWillsByBeneficiary('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', secondPageOptsB as never);
     if (Array.isArray(secondPage)) throw new Error('Expected paginated result');
 
     expect(firstPage.wills.map((will: { id: string }) => will.id)).toEqual(['4']);
@@ -271,8 +298,8 @@ describe('SoroWillClient', () => {
       result: { retval: [] },
     });
 
-    const client = new SoroWillClient({ network: 'testnet', contractId: 'CCONTRACT' });
-    const wills = await client.getWillsByOwner('GNEWWALLET');
+    const client = new SoroWillClient({ network: 'testnet', contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR' });
+    const wills = await client.getWillsByOwner('GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG');
 
     expect(wills).toEqual([]);
   });
@@ -282,8 +309,8 @@ describe('SoroWillClient', () => {
       result: { retval: [] },
     });
 
-    const client = new SoroWillClient({ network: 'testnet', contractId: 'CCONTRACT' });
-    const wills = await client.getWillsByBeneficiary('GNEWWALLET');
+    const client = new SoroWillClient({ network: 'testnet', contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR' });
+    const wills = await client.getWillsByBeneficiary('GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG');
 
     expect(wills).toEqual([]);
   });
@@ -294,23 +321,23 @@ describe('SoroWillClient', () => {
       result: { retval: undefined },
     }));
 
-    const client = new SoroWillClient({ network: 'testnet', contractId: 'CCONTRACT' });
+    const client = new SoroWillClient({ network: 'testnet', contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR' });
 
     await expect(
       client.previewFee('create_will', {
-        owner: 'GTESTACCOUNT',
-        token: 'CTOKEN',
+        owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: 1000n,
       }),
-    ).resolves.toEqual({ resourceFee: '1500' });
+    ).resolves.toEqual({ resourceFee: '1500', totalFee: '1600' });
 
     await expect(
       client.previewFee('top_up', {
         will_id: 1n,
-        owner: 'GTESTACCOUNT',
+        owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
         amount: 500n,
       }),
-    ).resolves.toEqual({ resourceFee: '2750' });
+    ).resolves.toEqual({ resourceFee: '2750', totalFee: '2850' });
 
     expect(mockState.sendTransaction).not.toHaveBeenCalled();
   });
@@ -335,6 +362,7 @@ describe('SoroWillClient', () => {
     let subscription: EventSubscription | undefined;
 
     const fetchMock = vi.fn(async () => ({
+      ok: true,
       json: async () => ({
         result: {
           events: [
@@ -342,7 +370,7 @@ describe('SoroWillClient', () => {
               id: 'evt-1',
               pagingToken: '1',
               ledger: 123,
-              contractId: 'CCONTRACT',
+              contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
               txHash: 'abc',
               type: 'contract',
               topics: ['will_created'],
@@ -356,7 +384,7 @@ describe('SoroWillClient', () => {
 
     const client = new SoroWillClient({
       network: 'testnet',
-      contractId: 'CCONTRACT',
+      contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
       fetch: fetchMock as unknown as typeof fetch,
       defaultPollIntervalMs: 1,
     });
@@ -377,10 +405,21 @@ describe('SoroWillClient', () => {
     expect(seen.map((event) => event.id)).toEqual(['evt-1']);
   });
 
+  it('throws WebSocketNotConfiguredError when transport: "websocket" is explicitly requested but unconfigured', async () => {
+    const client = new SoroWillClient({
+      network: 'testnet',
+      contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
+    });
+
+    await expect(
+      client.subscribeToEvents(() => {}, { transport: 'websocket' }),
+    ).rejects.toThrow(WebSocketNotConfiguredError);
+  });
+
   it('skips WASM fetch when specJson is provided', async () => {
     const client = new SoroWillClient({
       network: 'testnet',
-      contractId: 'CCONTRACT',
+      contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
       specJson: new Uint8Array(),
     });
 
@@ -397,7 +436,7 @@ describe('SoroWillClient', () => {
   it('falls back to lazy WASM fetch when specJson is not provided', async () => {
     const client = new SoroWillClient({
       network: 'testnet',
-      contractId: 'CCONTRACT',
+      contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
     });
 
     mockState.simulateTransaction.mockResolvedValue({
@@ -430,7 +469,7 @@ describe('SoroWillClient', () => {
                       id: 'evt-ws-1',
                       pagingToken: '5',
                       ledger: 200,
-                      contractId: 'CCONTRACT',
+                      contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
                       type: 'contract',
                       topics: ['checked_in'],
                       value: { will_id: '10' },
@@ -455,6 +494,7 @@ describe('SoroWillClient', () => {
     });
 
     const fallbackFetch = vi.fn(async () => ({
+      ok: true,
       json: async () => ({
         result: {
           events: [
@@ -462,7 +502,7 @@ describe('SoroWillClient', () => {
               id: 'evt-poll-1',
               pagingToken: '6',
               ledger: 201,
-              contractId: 'CCONTRACT',
+              contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
               type: 'contract',
               topics: ['guardian_triggered'],
               value: { will_id: '11' },
@@ -475,7 +515,7 @@ describe('SoroWillClient', () => {
 
     const wsClient = new SoroWillClient({
       network: 'testnet',
-      contractId: 'CCONTRACT',
+      contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
       webSocketFactory,
       eventStreamUrl: 'wss://stream.example/events',
     });
@@ -493,7 +533,7 @@ describe('SoroWillClient', () => {
     let fallbackSubscription: EventSubscription | undefined;
     const fallbackClient = new SoroWillClient({
       network: 'testnet',
-      contractId: 'CCONTRACT',
+      contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
       eventStreamUrl: 'wss://unsupported.example/events',
       fetch: fallbackFetch as unknown as typeof fetch,
       webSocketFactory,
@@ -518,19 +558,21 @@ describe('SoroWillClient', () => {
     const { TransactionBuilder, FeeBumpTransaction } = await import('@stellar/stellar-sdk');
     const origFromXdr = TransactionBuilder.fromXDR;
     TransactionBuilder.fromXDR = vi.fn().mockReturnValue(new FeeBumpTransaction());
-    freighterApiMock.signTransaction.mockResolvedValue({ signedTxXdr: 'SIGNED_TX_XDR', error: undefined });
+    freighterApiMock.signTransaction.mockResolvedValue({ envelope_xdr: 'VFNfWERSLQo=', error: undefined });
     mockState.simulateTransaction.mockResolvedValue({ result: { retval: undefined } });
 
     try {
       const client = new SoroWillClient({
         network: 'testnet',
-        contractId: 'CCONTRACT',
+        contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
       });
 
       await expect(
         client.createWill({
-          token: 'CTOKEN',
-          beneficiaries: [{ address: 'GBENEFICIARY', percentage: 100 }],
+          token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
+          beneficiaries: [
+            { address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 },
+          ],
           amount: '1000000',
           checkinPeriodDays: 30,
           gracePeriodDays: 7,
@@ -542,4 +584,3 @@ describe('SoroWillClient', () => {
     }
   });
 });
-

@@ -1,10 +1,11 @@
-import { Account, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
-import { describe, expect, it } from 'vitest';
+import { Account, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { describe, expect, it, vi } from 'vitest';
 
-import { ReadCache } from '../src/cache';
-import { RpcEndpointPool } from '../src/rpc';
+import { createReadCacheKey, ReadCache } from '../src/cache';
+import { isRetryableRpcConnectionError, RpcEndpointPool } from '../src/rpc';
 import { buildSep7TxUri, parseSep7Callback } from '../src/sep7';
 import { assertPreparedTransactionMatchesIntendedOperation } from '../src/txValidation';
+import { unsubscribeFromWillEvents } from '../src/events';
 import {
   MAX_BENEFICIARIES,
   MAX_GUARDIANS,
@@ -41,6 +42,10 @@ describe('formatUSDC', () => {
   it('handles zero', () => {
     expect(formatUSDC(0n)).toBe('0.00');
   });
+
+  it('supports custom decimal precision when formatting', () => {
+    expect(formatUSDC(123_450n, 4)).toBe('12.35');
+  });
 });
 
 describe('toStroops', () => {
@@ -72,15 +77,24 @@ describe('toStroops', () => {
     expect(() => toStroops('not-a-number')).toThrow();
     expect(() => toStroops('')).toThrow();
   });
+
+  it('throws instead of silently truncating more than 7 fractional digits', () => {
+    expect(() => toStroops('100.123456789')).toThrow(/precision/i);
+    expect(() => toStroops('1.00000001')).toThrow(/precision/i);
+  });
+
+  it('still accepts exactly 7 fractional digits', () => {
+    expect(toStroops('1.1234567')).toBe(11_234_567n);
+  });
 });
 
 function makeWill(overrides: Partial<Will> = {}): Will {
   return {
     id: '1',
     owner: 'GABC',
-    token: 'CABC',
+    token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
     balance: '1000000000',
-    beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+    beneficiaries: [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }],
     checkinPeriodDays: 90,
     gracePeriodDays: 7,
     lastCheckin: new Date(),
@@ -88,6 +102,7 @@ function makeWill(overrides: Partial<Will> = {}): Will {
     status: WillStatus.Active,
     guardians: [],
     guardianVotes: 0,
+    releaseAfter: null,
     ...overrides,
   };
 }
@@ -109,8 +124,8 @@ describe('getTimeUntilCheckin / isCheckinDue', () => {
 
 describe('calculateShares', () => {
   it('splits evenly for a single beneficiary', () => {
-    const shares = calculateShares('1000000', [{ address: 'GBEN', percentage: 100 }]);
-    expect(shares).toEqual([{ address: 'GBEN', share: '1000000' }]);
+    const shares = calculateShares('1000000', [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }]);
+    expect(shares).toEqual([{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', share: '1000000' }]);
   });
 
   it('splits proportionally across multiple beneficiaries', () => {
@@ -176,8 +191,8 @@ describe('validateBeneficiaries', () => {
   it('accepts percentages that sum to 100', () => {
     expect(
       validateBeneficiaries([
-        { address: 'GBEN_A', percentage: 60 },
-        { address: 'GBEN_B', percentage: 40 },
+        { address: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', percentage: 60 },
+        { address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 40 },
       ]),
     ).toBe(true);
   });
@@ -214,10 +229,36 @@ describe('validateBeneficiaries', () => {
 
   it('accepts exactly MAX_BENEFICIARIES', () => {
     const exactlyMax = Array.from({ length: MAX_BENEFICIARIES }, (_, i) => ({
-      address: `GBEN_${i}`,
+      address: Keypair.random().publicKey(),
       percentage: i < MAX_BENEFICIARIES - 1 ? 10 : 100 - (MAX_BENEFICIARIES - 1) * 10,
     }));
     expect(validateBeneficiaries(exactlyMax)).toBe(true);
+  });
+
+  it('accepts floating-point percentages that sum to 100 within epsilon (33.33+33.33+33.34)', () => {
+    const a = Keypair.random().publicKey();
+    const b = Keypair.random().publicKey();
+    const c = Keypair.random().publicKey();
+    expect(
+      validateBeneficiaries([
+        { address: a, percentage: 33.33 },
+        { address: b, percentage: 33.33 },
+        { address: c, percentage: 33.34 },
+      ]),
+    ).toBe(true);
+  });
+
+  it('rejects floating-point percentages that do not sum to 100', () => {
+    const a = Keypair.random().publicKey();
+    const b = Keypair.random().publicKey();
+    const c = Keypair.random().publicKey();
+    expect(
+      validateBeneficiaries([
+        { address: a, percentage: 33.33 },
+        { address: b, percentage: 33.33 },
+        { address: c, percentage: 33.33 },
+      ]),
+    ).toBe(false);
   });
 });
 
@@ -227,12 +268,26 @@ describe('validateGuardians', () => {
   });
 
   it('accepts a valid guardian list', () => {
-    expect(validateGuardians(['GA', 'GB'])).toBe(true);
+    expect(
+      validateGuardians([
+        'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+        'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG',
+      ]),
+    ).toBe(true);
   });
 
   it('rejects too many guardians exceeding MAX_GUARDIANS', () => {
-    const tooMany = Array.from({ length: MAX_GUARDIANS + 1 }, (_, i) => `G${i}`);
+    const tooMany = Array.from({ length: MAX_GUARDIANS + 1 }, () =>
+      Keypair.random().publicKey(),
+    );
     expect(validateGuardians(tooMany)).toBe(false);
+  });
+
+  it('accepts exactly MAX_GUARDIANS valid guardians', () => {
+    const exactlyMax = Array.from({ length: MAX_GUARDIANS }, () =>
+      Keypair.random().publicKey(),
+    );
+    expect(validateGuardians(exactlyMax)).toBe(true);
   });
 
   it('rejects duplicate guardian addresses', () => {
@@ -240,15 +295,28 @@ describe('validateGuardians', () => {
   });
 
   it('rejects owner address in guardian list when ownerAddress is supplied', () => {
-    expect(validateGuardians(['GA', 'GOWNER'], 'GOWNER')).toBe(false);
+    expect(validateGuardians(['GA', 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'], 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF')).toBe(false);
   });
 
   it('accepts guardian list when owner is not in the list', () => {
-    expect(validateGuardians(['GA', 'GB'], 'GOWNER')).toBe(true);
+    expect(
+      validateGuardians(
+        [
+          'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+          'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG',
+        ],
+        'GD6P6MZ5GY5ENDIDREGJGV7HPWYKAJVWLBG3NTK5PNSZENTLXWIRGHWB',
+      ),
+    ).toBe(true);
   });
 
   it('accepts guardian list when ownerAddress is not supplied', () => {
-    expect(validateGuardians(['GA', 'GB'])).toBe(true);
+    expect(
+      validateGuardians([
+        'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+        'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG',
+      ]),
+    ).toBe(true);
   });
 });
 
@@ -321,6 +389,39 @@ describe('HookManager', () => {
     expect(hm.afterInvokeCount).toBe(1);
   });
 
+  it('offBeforeInvoke removes all occurrences of a duplicate hook', async () => {
+    const hm = new HookManager();
+    const calls: string[] = [];
+    const hook = async () => { calls.push('x'); };
+    hm.onBeforeInvoke(hook);
+    hm.onBeforeInvoke(async () => { calls.push('y'); });
+    hm.onBeforeInvoke(hook);
+    hm.onBeforeInvoke(async () => { calls.push('z'); });
+    hm.onBeforeInvoke(hook);
+    expect(hm.beforeInvokeCount).toBe(5);
+    hm.offBeforeInvoke(hook);
+    await hm.runBeforeInvoke({ method: 'test', args: {}, timestamp: '' });
+    expect(calls).toEqual(['y', 'z']);
+    expect(hm.beforeInvokeCount).toBe(2);
+  });
+
+  it('offAfterInvoke removes all occurrences of a duplicate hook', async () => {
+    const hm = new HookManager();
+    const calls: string[] = [];
+    const hook = async () => { calls.push('x'); };
+    hm.onAfterInvoke(hook);
+    hm.onAfterInvoke(async () => { calls.push('y'); });
+    hm.onAfterInvoke(hook);
+    hm.onAfterInvoke(async () => { calls.push('z'); });
+    hm.onAfterInvoke(hook);
+    expect(hm.afterInvokeCount).toBe(5);
+    hm.offAfterInvoke(hook);
+    const ctx: AfterInvokeContext = { method: 'test', args: { a: 1 }, timestamp: '', txHash: 'abc', error: null, durationMs: 42 };
+    await hm.runAfterInvoke(ctx);
+    expect(calls).toEqual(['y', 'z']);
+    expect(hm.afterInvokeCount).toBe(2);
+  });
+
   it('clear removes all hooks', () => {
     const hm = new HookManager();
     hm.onBeforeInvoke(() => {});
@@ -341,7 +442,33 @@ describe('HookManager', () => {
   });
 });
 
+describe('unsubscribeFromWillEvents', () => {
+  it('accepts function subscriptions', () => {
+    let calls = 0;
+    unsubscribeFromWillEvents(() => {
+      calls += 1;
+    });
+    expect(calls).toBe(1);
+  });
+
+  it('accepts object subscriptions', () => {
+    let calls = 0;
+    unsubscribeFromWillEvents({
+      unsubscribe() {
+        calls += 1;
+      },
+    });
+    expect(calls).toBe(1);
+  });
+});
+
 describe('ReadCache', () => {
+  it('builds stable cache keys regardless of argument order', () => {
+    expect(
+      createReadCacheKey('get_will', { owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', willId: '1' }),
+    ).toBe(createReadCacheKey('get_will', { willId: '1', owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF' }));
+  });
+
   it('returns cached values before expiry', () => {
     let now = 1_000;
     const cache = new ReadCache({ ttlMs: 500, now: () => now });
@@ -363,6 +490,19 @@ describe('ReadCache', () => {
     now = 1_501;
 
     expect(cache.get<string[]>('owner:GABC')).toBeUndefined();
+  });
+});
+
+describe('isRetryableRpcConnectionError', () => {
+  it('classifies genuine network/connection failures as retryable', () => {
+    expect(isRetryableRpcConnectionError(new Error('fetch failed'))).toBe(true);
+    expect(isRetryableRpcConnectionError(new Error('ECONNREFUSED'))).toBe(true);
+    expect(isRetryableRpcConnectionError(new Error('could not connect to host'))).toBe(true);
+  });
+
+  it('does not classify an unrelated application error containing "connect" as retryable', () => {
+    expect(isRetryableRpcConnectionError(new Error('wallet not connected'))).toBe(false);
+    expect(isRetryableRpcConnectionError(new Error('signer disconnected mid-flow'))).toBe(false);
   });
 });
 
@@ -393,9 +533,97 @@ describe('RpcEndpointPool', () => {
       }),
     ).rejects.toThrow('contract execution failed');
   });
+
+  it('re-promotes the primary endpoint after the cooldown elapses, once it recovers', async () => {
+    vi.useFakeTimers();
+    try {
+      const cooldownMs = 30_000;
+      const pool = new RpcEndpointPool(
+        ['https://rpc-a.example', 'https://rpc-b.example'],
+        undefined,
+        cooldownMs,
+      );
+
+      // Primary fails, pool fails over to the backup.
+      await pool.withFailover(async (_server, rpcUrl) => {
+        if (rpcUrl.endsWith('rpc-a.example')) {
+          throw new Error('fetch failed');
+        }
+        return 'ok';
+      });
+      expect(pool.getActiveRpcUrl()).toBe('https://rpc-b.example');
+
+      // Before the cooldown elapses, the pool keeps using the backup.
+      vi.advanceTimersByTime(cooldownMs - 1);
+      const attemptsBeforeCooldown: string[] = [];
+      await pool.withFailover(async (_server, rpcUrl) => {
+        attemptsBeforeCooldown.push(rpcUrl);
+        return 'ok';
+      });
+      expect(attemptsBeforeCooldown).toEqual(['https://rpc-b.example']);
+
+      // Once the cooldown elapses, the pool retries the recovered primary.
+      vi.advanceTimersByTime(1);
+      const attemptsAfterCooldown: string[] = [];
+      await pool.withFailover(async (_server, rpcUrl) => {
+        attemptsAfterCooldown.push(rpcUrl);
+        return 'ok';
+      });
+      expect(attemptsAfterCooldown).toEqual(['https://rpc-a.example']);
+      expect(pool.getActiveRpcUrl()).toBe('https://rpc-a.example');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('deduplicates identical URLs in the endpoint list', async () => {
+    const pool = new RpcEndpointPool([
+      'https://rpc-a.example',
+      'https://rpc-b.example',
+      'https://rpc-a.example',
+      'https://rpc-c.example',
+      'https://rpc-b.example',
+    ]);
+    const attempts: string[] = [];
+
+    const result = await pool.withFailover(async (_server, rpcUrl) => {
+      attempts.push(rpcUrl);
+      if (attempts.length < 3) {
+        throw new Error('fetch failed');
+      }
+      return 'ok';
+    });
+
+    expect(result).toBe('ok');
+    expect(attempts).toEqual([
+      'https://rpc-a.example',
+      'https://rpc-b.example',
+      'https://rpc-c.example',
+    ]);
+  });
+
+  it('only attempts genuinely distinct endpoints on failover', async () => {
+    const attempts: string[] = [];
+    const pool = new RpcEndpointPool(
+      ['https://rpc-a.example', 'https://rpc-a.example', 'https://rpc-a.example'],
+      undefined,
+    );
+
+    await expect(
+      pool.withFailover(async (_server, rpcUrl) => {
+        attempts.push(rpcUrl);
+        throw new Error('fetch failed');
+      }),
+    ).rejects.toThrow('fetch failed');
+
+    expect(attempts).toEqual(['https://rpc-a.example']);
+  });
 });
 
 describe('SEP-7 helpers', () => {
+  const SEP7_SIGNED_XDR =
+    'AAAAAgAAAACRoooLdDgVk6TZRpV5IIkmr8itgsiDm3ZENZueuppLOgAAAAAAAAAAAAAAAgAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbqaSzoAAABAX2162UVnup/NxzMRqa9WzkuatQTkJhYahDGd4dP7cjsRs9zozjzpD9PZGp6ZU2FXnG1pyPIzsByNJuC0eE0LCA==';
+
   it('builds a valid tx deep-link uri', () => {
     const uri = buildSep7TxUri('AAAA', {
       callbackUrl: 'https://example.com/callback',
@@ -405,20 +633,28 @@ describe('SEP-7 helpers', () => {
 
     expect(uri).toContain('web+stellar:tx?');
     expect(uri).toContain('xdr=AAAA');
-    expect(uri).toContain('callback=https%3A%2F%2Fexample.com%2Fcallback');
-    expect(uri).toContain('msg=Sign+this+will+operation');
+    expect(uri).toContain('callback=url%3Ahttps%3A%2F%2Fexample.com%2Fcallback');
+    expect(uri).toContain('msg=Sign%20this%20will%20operation');
   });
 
   it('parses a callback url carrying a signed xdr result', () => {
     const result = parseSep7Callback(
-      'https://example.com/callback?xdr=SIGNED123&pubkey=GABC&status=success',
+      `https://example.com/callback?xdr=${SEP7_SIGNED_XDR}&pubkey=GABC&status=success`,
     );
 
     expect(result).toEqual({
-      transactionXdr: 'SIGNED123',
+      transactionXdr: SEP7_SIGNED_XDR,
       signerAddress: 'GABC',
       status: 'success',
       message: undefined,
+    });
+  });
+
+  it('parses SEP-7 callbacks from raw query strings too', () => {
+    const result = parseSep7Callback(`?xdr=${SEP7_SIGNED_XDR}&signer=GDEF`);
+    expect(result).toEqual({
+      transactionXdr: SEP7_SIGNED_XDR,
+      signerAddress: 'GDEF',
     });
   });
 });

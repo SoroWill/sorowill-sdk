@@ -25,13 +25,13 @@ const { mockState } = vi.hoisted(() => ({
       createdAt: 1_700_000_000,
       returnValue: 42n,
     })),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
     sendTransaction: vi.fn(async () => ({
       status: 'PENDING',
       hash: 'TX_HASH_123',
     })),
     simulateTransaction: vi.fn(),
-    walletPublicKey: 'GTESTACCOUNT',
+    walletPublicKey: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
   },
 }));
 
@@ -39,13 +39,17 @@ vi.mock('@stellar/freighter-api', () => ({
   default: {
     getAddress: vi.fn(async () => ({ address: mockState.walletPublicKey, error: undefined })),
     requestAccess: vi.fn(),
-    getNetworkDetails: vi.fn(),
-    isConnected: vi.fn(),
+    getNetworkDetails: vi.fn().mockResolvedValue({ network: 'TESTNET', networkPassphrase: 'Test SDF Network ; September 2015' }),
+    isConnected: vi.fn(async () => true),
     signTransaction: vi.fn(async (xdr: string) => xdr),
   },
 }));
 
-vi.mock('@stellar/stellar-sdk', () => {
+vi.mock('@stellar/stellar-sdk', async () => {
+  const { StrKey } = await vi.importActual<typeof import('@stellar/stellar-sdk')>(
+    '@stellar/stellar-sdk',
+  );
+
   class MockAccount {
     constructor(
       public readonly accountId: string,
@@ -62,7 +66,7 @@ vi.mock('@stellar/stellar-sdk', () => {
   }
 
   class MockTransaction {
-    constructor(private readonly xdr: string = 'TX_XDR') {}
+    constructor(private readonly xdr: string = 'VFNfWERSLQo=') {}
     toXDR(): string { return this.xdr; }
   }
 
@@ -80,7 +84,7 @@ vi.mock('@stellar/stellar-sdk', () => {
         fee: this.options.fee,
         networkPassphrase: this.options.networkPassphrase,
         ops: this.ops,
-        toXDR: () => 'TX_XDR',
+        toXDR: () => 'VFNfWERSLQo=',
       };
     }
     static fromXDR(xdr: string, _np: string) { return new MockTransaction(xdr); }
@@ -102,6 +106,7 @@ vi.mock('@stellar/stellar-sdk', () => {
     Account: MockAccount,
     BASE_FEE: '100',
     Contract: MockContract,
+    StrKey,
     Networks: { PUBLIC: 'PUBLIC', TESTNET: 'Test SDF Network ; September 2015' },
     Transaction: MockTransaction,
     TransactionBuilder: MockTransactionBuilder,
@@ -170,12 +175,14 @@ import {
 function makeClient(overrides: { rpcServer?: unknown } = {}): SoroWillClient {
   return new SoroWillClient({
     network: 'testnet',
-    contractId: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARRDD',
+    contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
     ...(overrides.rpcServer ? { rpcServer: overrides.rpcServer as never } : {}),
   });
 }
 
-const VALID_BENEFICIARIES = [{ address: 'GBENAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', percentage: 100 }];
+const VALID_BENEFICIARIES = [
+  { address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 },
+];
 
 // ---------------------------------------------------------------------------
 // #149 — createWill validates checkinPeriodDays / gracePeriodDays
@@ -185,10 +192,8 @@ describe('#149 – createWill day-param validation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Default successful path
-    mockState.getAccount.mockResolvedValue({ accountId: 'GTESTACCOUNT', sequence: '1' });
-    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => ({
-      toXDR: tx.toXDR,
-    }));
+    mockState.getAccount.mockResolvedValue({ accountId: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', sequence: '1' });
+    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => tx);
     mockState.sendTransaction.mockResolvedValue({ status: 'PENDING', hash: 'TXHASH' });
     mockState.pollTransaction.mockResolvedValue({
       status: 'SUCCESS',
@@ -201,7 +206,7 @@ describe('#149 – createWill day-param validation', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90.5,   // non-integer
@@ -215,7 +220,7 @@ describe('#149 – createWill day-param validation', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90.5,
@@ -230,7 +235,7 @@ describe('#149 – createWill day-param validation', () => {
     let caught: unknown;
     try {
       await client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90.5,
@@ -249,7 +254,7 @@ describe('#149 – createWill day-param validation', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -263,7 +268,7 @@ describe('#149 – createWill day-param validation', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -277,7 +282,7 @@ describe('#149 – createWill day-param validation', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 0,
@@ -291,7 +296,7 @@ describe('#149 – createWill day-param validation', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: -1,
@@ -307,7 +312,7 @@ describe('#149 – createWill day-param validation', () => {
     // pollTransaction is 1n (a bigint), which funcResToNative passes through.
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -325,10 +330,8 @@ describe('#149 – createWill day-param validation', () => {
 describe('#150 – invoke() diagnostic fields on failure', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockState.getAccount.mockResolvedValue({ accountId: 'GTESTACCOUNT', sequence: '1' });
-    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => ({
-      toXDR: tx.toXDR,
-    }));
+    mockState.getAccount.mockResolvedValue({ accountId: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', sequence: '1' });
+    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => tx);
   });
 
   it('throws InvokeFailedError (not a bare Error) when sendTransaction returns ERROR', async () => {
@@ -344,7 +347,7 @@ describe('#150 – invoke() diagnostic fields on failure', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -368,7 +371,7 @@ describe('#150 – invoke() diagnostic fields on failure', () => {
     let caught: unknown;
     try {
       await client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -398,7 +401,7 @@ describe('#150 – invoke() diagnostic fields on failure', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -421,7 +424,7 @@ describe('#150 – invoke() diagnostic fields on failure', () => {
     let caught: unknown;
     try {
       await client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -449,7 +452,7 @@ describe('#150 – invoke() diagnostic fields on failure', () => {
     let caught: unknown;
     try {
       await client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -473,9 +476,7 @@ describe('#150 – invoke() diagnostic fields on failure', () => {
 describe('#152 – unfunded account surface as AccountNotFundedError', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => ({
-      toXDR: tx.toXDR,
-    }));
+    mockState.prepareTransaction.mockImplementation(async (tx: { toXDR: () => string }) => tx);
     mockState.sendTransaction.mockResolvedValue({ status: 'PENDING', hash: 'TXHASH' });
     mockState.pollTransaction.mockResolvedValue({
       status: 'SUCCESS',
@@ -490,7 +491,7 @@ describe('#152 – unfunded account surface as AccountNotFundedError', () => {
     const client = makeClient();
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -507,7 +508,7 @@ describe('#152 – unfunded account surface as AccountNotFundedError', () => {
     let caught: unknown;
     try {
       await client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -534,7 +535,7 @@ describe('#152 – unfunded account surface as AccountNotFundedError', () => {
     let caught: unknown;
     try {
       await client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -550,13 +551,13 @@ describe('#152 – unfunded account surface as AccountNotFundedError', () => {
   });
 
   it('AccountNotFundedError is not thrown when getAccount() succeeds', async () => {
-    mockState.getAccount.mockResolvedValue({ accountId: 'GTESTACCOUNT', sequence: '1' });
+    mockState.getAccount.mockResolvedValue({ accountId: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', sequence: '1' });
 
     const client = makeClient();
     // Should resolve, not reject with AccountNotFundedError
     await expect(
       client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -573,7 +574,7 @@ describe('#152 – unfunded account surface as AccountNotFundedError', () => {
     let caught: unknown;
     try {
       await client.createWill({
-        token: 'CTKN',
+        token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
         amount: '1000000',
         beneficiaries: VALID_BENEFICIARIES,
         checkinPeriodDays: 90,
@@ -586,6 +587,6 @@ describe('#152 – unfunded account surface as AccountNotFundedError', () => {
 
     expect(caught).toBeInstanceOf(AccountNotFundedError);
     // publicKey should be set to the wallet's address
-    expect((caught as AccountNotFundedError).publicKey).toBe('GTESTACCOUNT');
+    expect((caught as AccountNotFundedError).publicKey).toBe('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF');
   });
 });

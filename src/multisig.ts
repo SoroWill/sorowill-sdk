@@ -1,13 +1,19 @@
 import {
-  Account,
   BASE_FEE,
   Contract,
   Keypair,
+  StrKey,
   Transaction,
   TransactionBuilder,
   rpc,
   xdr,
 } from '@stellar/stellar-sdk';
+
+import {
+  InvalidSecretKeyError,
+  InvalidTransactionXdrError,
+  MultisigTimeoutError,
+} from './errors';
 
 /** A single collected signature from one signer. */
 export interface CollectedSignature {
@@ -25,6 +31,29 @@ export interface MultisigCollectorOptions {
   networkPassphrase: string;
   /** The number of signatures required before the transaction can be submitted. */
   threshold: number;
+  /**
+   * Maximum time (in milliseconds) to wait for the signature threshold to be
+   * met before failing fast. When omitted, no timeout is enforced.
+   */
+  timeoutMs?: number;
+}
+
+/**
+ * Validates that a transaction XDR is well-formed and can be decoded.
+ * @throws {InvalidTransactionXdrError} if the XDR is malformed.
+ */
+function validateTransactionXdr(transactionXdr: string): void {
+  try {
+    const envelope = xdr.TransactionEnvelope.fromXDR(transactionXdr, 'base64');
+    if (
+      envelope.switch() !== xdr.EnvelopeType.envelopeTypeTx() &&
+      envelope.switch() !== xdr.EnvelopeType.envelopeTypeTxFeeBump()
+    ) {
+      throw new Error('Unsupported transaction envelope type');
+    }
+  } catch {
+    throw new InvalidTransactionXdrError();
+  }
 }
 
 /**
@@ -39,6 +68,7 @@ export interface MultisigCollectorOptions {
  *   transactionXdr: preparedTxXdr,
  *   networkPassphrase: Networks.TESTNET,
  *   threshold: 2,
+ *   timeoutMs: 30_000,
  * });
  *
  * // Distribute collector.transactionXdr to each signer...
@@ -55,15 +85,25 @@ export class MultisigCollector {
   private readonly _transactionXdr: string;
   private readonly _networkPassphrase: string;
   private readonly _threshold: number;
+  private readonly _timeoutMs?: number;
   private readonly _signatures: CollectedSignature[] = [];
+  private _startedAt: number;
 
   constructor(options: MultisigCollectorOptions) {
-    if (options.threshold < 1) {
-      throw new Error('Threshold must be at least 1');
+    if (!Number.isInteger(options.threshold) || options.threshold < 1) {
+      throw new Error('Threshold must be an integer of at least 1');
     }
+    if (options.timeoutMs !== undefined && options.timeoutMs <= 0) {
+      throw new Error('timeoutMs must be a positive number of milliseconds');
+    }
+    validateTransactionXdr(options.transactionXdr);
     this._transactionXdr = options.transactionXdr;
     this._networkPassphrase = options.networkPassphrase;
     this._threshold = options.threshold;
+    if (options.timeoutMs !== undefined) {
+      this._timeoutMs = options.timeoutMs;
+    }
+    this._startedAt = Date.now();
   }
 
   /** The base64-encoded XDR of the transaction envelope to be signed. */
@@ -79,6 +119,11 @@ export class MultisigCollector {
   /** The number of signatures required before submission. */
   get threshold(): number {
     return this._threshold;
+  }
+
+  /** The configured coordination timeout in milliseconds, if any. */
+  get timeoutMs(): number | undefined {
+    return this._timeoutMs;
   }
 
   /** All collected signatures so far. */
@@ -97,12 +142,65 @@ export class MultisigCollector {
   }
 
   /**
+   * Whether the coordination timeout has elapsed before the threshold was met.
+   * Always false when no timeout is configured or once {@link isReady} is true.
+   */
+  get isTimedOut(): boolean {
+    if (this._timeoutMs === undefined || this.isReady) {
+      return false;
+    }
+    return Date.now() - this._startedAt >= this._timeoutMs;
+  }
+
+  /**
+   * Throw a {@link MultisigTimeoutError} if the coordination timeout has
+   * elapsed before the signature threshold was met.
+   * @throws {MultisigTimeoutError}
+   */
+  private assertNotTimedOut(): void {
+    if (this.isTimedOut) {
+      throw new MultisigTimeoutError(
+        this._signatures.length,
+        this._threshold,
+        this._timeoutMs as number,
+      );
+    }
+  }
+
+  /**
    * Add a signature from a signer.
+   * @throws {MultisigTimeoutError} if the coordination timeout has elapsed.
    * @throws if the signer has already signed.
+   * @throws if signerPublicKey is not a valid Stellar Ed25519 public key.
+   * @throws if signature is empty, not a valid decorated signature, or its hint does not match the signer.
    */
   addSignature(signerPublicKey: string, signature: string): void {
+    this.assertNotTimedOut();
+    if (!StrKey.isValidEd25519PublicKey(signerPublicKey)) {
+      throw new Error(
+        `"${signerPublicKey}" is not a valid Stellar public key. ` +
+          'A Stellar Ed25519 public key must be a 56-character StrKey starting with "G".',
+      );
+    }
     if (this._signatures.some((s) => s.signerPublicKey === signerPublicKey)) {
       throw new Error(`Signer ${signerPublicKey} has already signed`);
+    }
+    if (!signature) {
+      throw new Error(`Signature for signer ${signerPublicKey} must not be empty`);
+    }
+    let decorated: xdr.DecoratedSignature;
+    try {
+      decorated = xdr.DecoratedSignature.fromXDR(signature, 'base64');
+    } catch {
+      throw new Error(
+        `Signature for signer ${signerPublicKey} is not a valid base64-encoded decorated signature`,
+      );
+    }
+    if (decorated.signature().length !== 64) {
+      throw new Error(`Signature for signer ${signerPublicKey} must be 64 bytes`);
+    }
+    if (!decorated.hint().equals(Keypair.fromPublicKey(signerPublicKey).signatureHint())) {
+      throw new Error(`Signature hint does not match signer ${signerPublicKey}`);
     }
     this._signatures.push({ signerPublicKey, signature });
   }
@@ -110,14 +208,17 @@ export class MultisigCollector {
   /** Remove all collected signatures, allowing the collection to restart. */
   reset(): void {
     this._signatures.length = 0;
+    this._startedAt = Date.now();
   }
 
   /**
    * Build the final signed transaction by combining the envelope with all
    * collected signatures. Only call this when {@link isReady} is true.
+   * @throws {MultisigTimeoutError} if the coordination timeout has elapsed.
    * @throws if the threshold has not been met.
    */
   build(): Transaction {
+    this.assertNotTimedOut();
     if (!this.isReady) {
       throw new Error(
         `Not enough signatures: ${this._signatures.length}/${this._threshold} collected`,
@@ -132,14 +233,32 @@ export class MultisigCollector {
       throw new Error('Unsupported transaction envelope type');
     }
 
-    const txV1 = envelope.v1();
+    const txV1 =
+      envelope.switch() === xdr.EnvelopeType.envelopeTypeTx()
+        ? envelope.v1()
+        : envelope.feeBump().tx().innerTx().v1();
     if (!txV1) {
       throw new Error('Transaction envelope is not a V1 transaction');
     }
 
-    for (const sig of this._signatures.length > 0 ? this._signatures : [{ signerPublicKey: '', signature: '' }]) {
-      if (!sig.signature) continue;
-      const decoratedSignature = xdr.DecoratedSignature.fromXDR(sig.signature, 'base64');
+    // Decode all collected signatures into DecoratedSignature objects.
+    const decoratedSignatures = this._signatures
+      .filter((sig) => sig.signature)
+      .map((sig) => xdr.DecoratedSignature.fromXDR(sig.signature, 'base64'));
+
+    // Sort by the 4-byte hint (public key hint) in ascending lexicographic
+    // order.  Stellar validators accept signatures in any order, but a
+    // canonical, deterministic order prevents cross-wallet incompatibility
+    // where two wallets assemble the same set of signatures in different
+    // sequences and produce XDR that diverges byte-for-byte, breaking
+    // external tooling that compares transactions by XDR equality.
+    decoratedSignatures.sort((a, b) => {
+      const hintA = Buffer.from(a.hint());
+      const hintB = Buffer.from(b.hint());
+      return hintA.compare(hintB);
+    });
+
+    for (const decoratedSignature of decoratedSignatures) {
       txV1.signatures().push(decoratedSignature);
     }
 
@@ -154,21 +273,37 @@ export class MultisigCollector {
     transactionXdr: string;
     networkPassphrase: string;
     threshold: number;
+    timeoutMs?: number;
     signatures: CollectedSignature[];
   } {
-    return {
+    const result: {
+      transactionXdr: string;
+      networkPassphrase: string;
+      threshold: number;
+      timeoutMs?: number;
+      signatures: CollectedSignature[];
+    } = {
       transactionXdr: this._transactionXdr,
       networkPassphrase: this._networkPassphrase,
       threshold: this._threshold,
       signatures: [...this._signatures],
     };
+
+    if (this._timeoutMs !== undefined) {
+      result.timeoutMs = this._timeoutMs;
+    }
+
+    return result;
   }
 
-  /** Reconstitute a collector from a serialised state. */
+  /** Reconstitute a collector from a serialised state.
+   * @throws {InvalidTransactionXdrError} if the transaction XDR is malformed.
+   */
   static fromJSON(data: {
     transactionXdr: string;
     networkPassphrase: string;
     threshold: number;
+    timeoutMs?: number;
     signatures: CollectedSignature[];
   }): MultisigCollector {
     const collector = new MultisigCollector(data);
@@ -184,6 +319,10 @@ export class MultisigCollector {
  * without signing or submitting it. The returned XDR can be distributed
  * to signers and collected via {@link MultisigCollector}.
  */
+interface ContractSpec {
+  funcArgsToScVals(method: string, args: Record<string, unknown>): unknown[];
+}
+
 export async function buildMultisigTransactionXdr(options: {
   rpcUrl: string;
   networkPassphrase: string;
@@ -193,6 +332,7 @@ export async function buildMultisigTransactionXdr(options: {
   sourceAccount: string;
   fee?: string;
   timeout?: number;
+  spec?: ContractSpec;
 }): Promise<string> {
   const { Spec } = await import('@stellar/stellar-sdk').then((m) => m.contract);
   const server = new rpc.Server(options.rpcUrl, {
@@ -200,40 +340,55 @@ export async function buildMultisigTransactionXdr(options: {
   });
   const contract = new Contract(options.contractAddress);
 
-  // We need the spec to convert native args to ScVals.
-  // Fetch the contract WASM and build the spec.
-  const wasm = await server.getContractWasmByContractId(contract.contractId());
-  const spec = Spec.fromWasm(wasm);
+  // Use provided spec or fetch fresh from WASM.
+  let spec: ContractSpec | undefined = options.spec;
+  if (!spec) {
+    const wasm = await server.getContractWasmByContractId(contract.contractId());
+    spec = Spec.fromWasm(wasm) as ContractSpec;
+  }
+
   const scArgs = spec.funcArgsToScVals(options.method, options.args);
+  // @ts-expect-error scArgs type mismatch between ContractSpec and stellar-sdk
   const operation = contract.call(options.method, ...scArgs);
 
-  const account = new Account(options.sourceAccount, '0');
-  const tx = new TransactionBuilder(account, {
-    fee: options.fee ?? BASE_FEE,
+  const account = await server.getAccount(options.sourceAccount);
+  const builderOpts: {
+    fee: string;
+    networkPassphrase: string;
+    timebounds?: { minTime: number; maxTime: number };
+  } = {
+    fee: options.fee || BASE_FEE,
     networkPassphrase: options.networkPassphrase,
-  })
-    .addOperation(operation)
-    .setTimeout(options.timeout ?? 30)
-    .build();
+  };
+  if (options.timeout) {
+    builderOpts.timebounds = {
+      minTime: 0,
+      maxTime: Math.floor(Date.now() / 1000) + options.timeout,
+    };
+  }
+  const builder = new TransactionBuilder(account, builderOpts);
 
-  const prepared = await server.prepareTransaction(tx);
-  return prepared.toXDR();
+  builder.addOperation(operation);
+  const tx = builder.build();
+  return tx.toXDR();
 }
 
-/**
- * Sign a transaction XDR with a specific secret key and return the
- * decorated signature as a base64 string suitable for
- * {@link MultisigCollector.addSignature}.
- */
 export function signWithSecretKey(
   transactionXdr: string,
   secretKey: string,
   networkPassphrase: string,
 ): string {
-  const keypair = Keypair.fromSecret(secretKey);
-  const tx = TransactionBuilder.fromXDR(transactionXdr, networkPassphrase) as Transaction;
+  let keypair: Keypair;
+  try {
+    keypair = Keypair.fromSecret(secretKey);
+  } catch {
+    throw new InvalidSecretKeyError('signWithSecretKey');
+  }
 
-  const hashed = tx.hash();
-  const signature = keypair.signDecorated(hashed);
-  return signature.toXDR().toString('base64');
+  const tx = TransactionBuilder.fromXDR(transactionXdr, networkPassphrase);
+  if (tx instanceof Transaction) {
+    tx.sign(keypair);
+    return tx.toXDR();
+  }
+  throw new Error('Failed to reconstruct transaction from XDR');
 }

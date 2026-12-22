@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { freighterApiMock, mockState } = vi.hoisted(() => ({
   freighterApiMock: {
-    getAddress: vi.fn(async () => ({ address: 'GTESTACCOUNT', error: undefined })),
+    getAddress: vi.fn(async () => ({ address: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', error: undefined })),
     requestAccess: vi.fn(),
-    getNetworkDetails: vi.fn(),
+    getNetworkDetails: vi.fn().mockResolvedValue({ network: 'TESTNET', networkPassphrase: 'TESTNET' }),
     isConnected: vi.fn(),
     signTransaction: vi.fn(),
   },
@@ -13,7 +13,7 @@ const { freighterApiMock, mockState } = vi.hoisted(() => ({
     getAccount: vi.fn(async (publicKey: string) => ({ accountId: publicKey, sequence: '1' })),
     getContractWasmByContractId: vi.fn(async () => new Uint8Array()),
     pollTransaction: vi.fn(),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
     sendTransaction: vi.fn(),
     simulateTransaction: vi.fn(),
   },
@@ -23,7 +23,11 @@ vi.mock('@stellar/freighter-api', () => ({
   default: freighterApiMock,
 }));
 
-vi.mock('@stellar/stellar-sdk', () => {
+vi.mock('@stellar/stellar-sdk', async () => {
+  const { StrKey } = await vi.importActual<typeof import('@stellar/stellar-sdk')>(
+    '@stellar/stellar-sdk',
+  );
+
   class MockAccount {
     constructor(
       public readonly accountId: string,
@@ -57,7 +61,7 @@ vi.mock('@stellar/stellar-sdk', () => {
         fee: this.options.fee,
         networkPassphrase: this.options.networkPassphrase,
         operation: this.operation,
-        toXDR: () => 'TX_XDR',
+        toXDR: () => 'VFNfWERSLQo=',
       };
     }
     static fromXDR(_xdr: string, _networkPassphrase: string) { return new MockTransaction(); }
@@ -69,6 +73,7 @@ vi.mock('@stellar/stellar-sdk', () => {
     Account: MockAccount,
     BASE_FEE: '100',
     Contract: MockContract,
+    StrKey,
     Networks: { PUBLIC: 'PUBLIC', TESTNET: 'TESTNET' },
     Transaction: MockTransaction,
     TransactionBuilder: MockTransactionBuilder,
@@ -116,16 +121,16 @@ vi.mock('@stellar/stellar-sdk', () => {
 });
 
 import { SoroWillClient } from '../src/SoroWillClient';
-import { BeneficiaryValidationError, SoroWillError } from '../src/errors';
+import { BeneficiaryValidationError, SoroWillError, WillNotFoundError } from '../src/errors';
 import { FreighterWalletAdapter } from '../src/wallet';
 
 const VALID_BENEFICIARIES = [
-  { address: 'GBENA', percentage: 60 },
-  { address: 'GBENB', percentage: 40 },
+  { address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: 60 },
+  { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 40 },
 ];
 
 const BASE_CREATE_WILL_PARAMS = {
-  token: 'CTOKEN',
+  token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
   amount: '1000000',
   beneficiaries: VALID_BENEFICIARIES,
   checkinPeriodDays: 90,
@@ -134,12 +139,12 @@ const BASE_CREATE_WILL_PARAMS = {
 };
 
 function makeClient() {
-  return new SoroWillClient({ network: 'testnet', contractId: 'CCONTRACT' });
+  return new SoroWillClient({ network: 'testnet', contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR' });
 }
 
 describe('Freighter wallet adapter', () => {
   it('returns empty network details when Freighter does not provide them', async () => {
-    freighterApiMock.getNetworkDetails.mockResolvedValue(undefined);
+    freighterApiMock.getNetworkDetails.mockResolvedValueOnce(undefined);
 
     const adapter = new FreighterWalletAdapter();
     await expect(adapter.getNetwork()).resolves.toEqual({
@@ -171,8 +176,8 @@ describe('createWill — beneficiary validation fast-fail', () => {
       client.createWill({
         ...BASE_CREATE_WILL_PARAMS,
         beneficiaries: [
-          { address: 'GBENA', percentage: 50 },
-          { address: 'GBENB', percentage: 30 },
+          { address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: 50 },
+          { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 30 },
         ],
       }),
     ).rejects.toThrow(BeneficiaryValidationError);
@@ -184,8 +189,8 @@ describe('createWill — beneficiary validation fast-fail', () => {
       client.createWill({
         ...BASE_CREATE_WILL_PARAMS,
         beneficiaries: [
-          { address: 'GBENA', percentage: 60 },
-          { address: 'GBENB', percentage: 60 },
+          { address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: 60 },
+          { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 60 },
         ],
       }),
     ).rejects.toThrow(BeneficiaryValidationError);
@@ -197,21 +202,43 @@ describe('createWill — beneficiary validation fast-fail', () => {
       client.createWill({
         ...BASE_CREATE_WILL_PARAMS,
         beneficiaries: [
-          { address: 'GBENA', percentage: 0 },
-          { address: 'GBENB', percentage: 100 },
+          { address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: 0 },
+          { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 100 },
         ],
       }),
     ).rejects.toThrow(BeneficiaryValidationError);
   });
 
-  it('throws BeneficiaryValidationError for a fractional percentage', async () => {
+  it('accepts fractional percentages that sum to 100 (e.g. 33.5 + 66.5)', async () => {
+    const client = makeClient();
+    freighterApiMock.signTransaction.mockResolvedValue({ envelope_xdr: 'VFNfWERSLQo=', error: undefined });
+    mockState.sendTransaction.mockResolvedValue({ status: 'PENDING', hash: 'TXHASH' });
+    // The mock Spec's funcResToNative is the identity function, so the return
+    // value must already be the decoded will id (a bigint).
+    mockState.pollTransaction.mockResolvedValue({
+      status: 'SUCCESS',
+      createdAt: 1_700_000_000,
+      returnValue: 1n,
+    });
+    await expect(
+      client.createWill({
+        ...BASE_CREATE_WILL_PARAMS,
+        beneficiaries: [
+          { address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: 33.5 },
+          { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 66.5 },
+        ],
+      }),
+    ).resolves.toMatchObject({ willId: '1', txHash: 'TXHASH' });
+  });
+
+  it('rejects fractional percentages that do not sum to 100', async () => {
     const client = makeClient();
     await expect(
       client.createWill({
         ...BASE_CREATE_WILL_PARAMS,
         beneficiaries: [
-          { address: 'GBENA', percentage: 33.5 },
-          { address: 'GBENB', percentage: 66.5 },
+          { address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: 33.5 },
+          { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 66.4 },
         ],
       }),
     ).rejects.toThrow(BeneficiaryValidationError);
@@ -253,7 +280,7 @@ describe('createWill — beneficiary validation fast-fail', () => {
   });
 
   it('does NOT throw for a valid single-beneficiary list summing to 100', async () => {
-    freighterApiMock.signTransaction.mockResolvedValue({ signedTxXdr: 'SIGNED_XDR', error: undefined });
+    freighterApiMock.signTransaction.mockResolvedValue({ envelope_xdr: 'VFNfWERSLQo=', error: undefined });
     mockState.sendTransaction.mockResolvedValue({ status: 'PENDING', hash: 'TXHASH' });
     mockState.pollTransaction.mockResolvedValue({
       status: 'SUCCESS',
@@ -266,7 +293,7 @@ describe('createWill — beneficiary validation fast-fail', () => {
     await expect(
       client.createWill({
         ...BASE_CREATE_WILL_PARAMS,
-        beneficiaries: [{ address: 'GBENA', percentage: 100 }],
+        beneficiaries: [{ address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: 100 }],
       }),
     ).resolves.toMatchObject({ willId: '1', txHash: 'TXHASH' });
   });
@@ -277,6 +304,7 @@ describe('updateBeneficiaries — beneficiary validation fast-fail', () => {
     mockState.sendTransaction.mockReset();
     mockState.pollTransaction.mockReset();
     mockState.prepareTransaction.mockClear();
+    mockState.simulateTransaction.mockReset();
     mockState.getContractWasmByContractId.mockClear();
     freighterApiMock.getAddress.mockClear();
   });
@@ -294,8 +322,8 @@ describe('updateBeneficiaries — beneficiary validation fast-fail', () => {
       client.updateBeneficiaries({
         willId: '1',
         beneficiaries: [
-          { address: 'GBENA', percentage: 40 },
-          { address: 'GBENB', percentage: 40 },
+          { address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: 40 },
+          { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 40 },
         ],
       }),
     ).rejects.toThrow(BeneficiaryValidationError);
@@ -307,8 +335,8 @@ describe('updateBeneficiaries — beneficiary validation fast-fail', () => {
       client.updateBeneficiaries({
         willId: '1',
         beneficiaries: [
-          { address: 'GBENA', percentage: -10 },
-          { address: 'GBENB', percentage: 110 },
+          { address: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO', percentage: -10 },
+          { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 110 },
         ],
       }),
     ).rejects.toThrow(BeneficiaryValidationError);
@@ -348,7 +376,25 @@ describe('updateBeneficiaries — beneficiary validation fast-fail', () => {
   });
 
   it('does NOT throw for a valid two-beneficiary list summing to 100', async () => {
-    freighterApiMock.signTransaction.mockResolvedValue({ signedTxXdr: 'SIGNED_XDR2', error: undefined });
+    freighterApiMock.signTransaction.mockResolvedValue({ envelope_xdr: 'VFNfWERSLQo=', error: undefined });
+    mockState.simulateTransaction.mockResolvedValue({
+      result: {
+        retval: {
+          id: 1n,
+          owner: 'GC6HGXZGSXRY2NLLRYGVHCCDNULAQ6N2QX6Q47UUW42FTH2HBAXTM2WO',
+          token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
+          balance: 1000000n,
+          beneficiaries: [],
+          checkin_period_days: 90n,
+          grace_period_days: 7n,
+          last_checkin: 1_700_000_000n,
+          status: 'Active',
+          guardians: [],
+          guardian_votes: 0,
+        },
+      },
+      error: undefined,
+    });
     mockState.sendTransaction.mockResolvedValue({ status: 'PENDING', hash: 'TXHASH2' });
     mockState.pollTransaction.mockResolvedValue({
       status: 'SUCCESS',
@@ -358,7 +404,20 @@ describe('updateBeneficiaries — beneficiary validation fast-fail', () => {
 
     const client = makeClient();
     await expect(
-      client.updateBeneficiaries({ willId: '1', beneficiaries: VALID_BENEFICIARIES }),
+      client.updateBeneficiaries({ willId: '1', beneficiaries: VALID_BENEFICIARIES }, { skipExistenceCheck: true }),
     ).resolves.toMatchObject({ txHash: 'TXHASH2' });
+  });
+
+  it('throws WillNotFoundError when the will does not exist', async () => {
+    freighterApiMock.signTransaction.mockResolvedValue({ envelope_xdr: 'VFNfWERSLQo=', error: undefined });
+    // getWill's simulation returns a WillNotFound contract error (code 1)
+    mockState.simulateTransaction.mockResolvedValue({ error: 'Error(Contract, #1)' });
+
+    const client = makeClient();
+    await expect(
+      client.updateBeneficiaries({ willId: '999', beneficiaries: VALID_BENEFICIARIES }),
+    ).rejects.toBeInstanceOf(WillNotFoundError);
+    // No transaction should be sent for a non-existent will
+    expect(mockState.sendTransaction).not.toHaveBeenCalled();
   });
 });

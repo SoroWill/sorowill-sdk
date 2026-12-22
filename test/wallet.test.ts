@@ -132,14 +132,27 @@ describe('signTransaction', () => {
   const testXdr = 'AAAAAgAAAAD...base64xdr...';
   const signedXdr = 'AAAAAgAAAAD...signed...';
   const networkPassphrase = 'Test SDF Network ; September 2015';
+  const testAddress = 'GTESTACCOUNT12345678901234567890123456789012';
 
   beforeEach(() => {
     freighterApiMock.signTransaction.mockReset();
+    freighterApiMock.getAddress.mockReset();
+    freighterApiMock.getNetworkDetails.mockReset();
+    // Set up default mocks for session validation
+    freighterApiMock.getAddress.mockResolvedValue({
+      address: testAddress,
+      error: undefined,
+    });
+    freighterApiMock.getNetworkDetails.mockResolvedValue({
+      network: 'TESTNET',
+      networkPassphrase,
+      error: undefined,
+    });
   });
 
   it('returns the signed transaction XDR on success', async () => {
     freighterApiMock.signTransaction.mockResolvedValue({
-      signedTxXdr: signedXdr,
+      envelope_xdr: signedXdr,
       error: undefined,
     });
 
@@ -153,18 +166,18 @@ describe('signTransaction', () => {
 
   it('throws when the user rejects the signing request', async () => {
     freighterApiMock.signTransaction.mockResolvedValue({
-      signedTxXdr: '',
+      envelope_xdr: '',
       error: { code: 4, message: 'User rejected the transaction' },
     });
 
     await expect(signTransaction(testXdr, { networkPassphrase })).rejects.toThrow(
-      'User rejected the transaction',
+      'cancelled by the user',
     );
   });
 
   it('throws when Freighter reports a signing error', async () => {
     freighterApiMock.signTransaction.mockResolvedValue({
-      signedTxXdr: '',
+      envelope_xdr: '',
       error: { code: -1, message: 'Internal signing failure' },
     });
 
@@ -249,32 +262,51 @@ describe('FreighterWalletAdapter', () => {
   });
 
   describe('signTransaction', () => {
+    const testAddress = 'GTESTACCOUNT12345678901234567890123456789012';
+    const networkPassphrase = 'Test SDF Network ; September 2015';
+
+    beforeEach(() => {
+      freighterApiMock.signTransaction.mockReset();
+      freighterApiMock.getAddress.mockReset();
+      freighterApiMock.getNetworkDetails.mockReset();
+      // Set up default mocks for session validation
+      freighterApiMock.getAddress.mockResolvedValue({
+        address: testAddress,
+        error: undefined,
+      });
+      freighterApiMock.getNetworkDetails.mockResolvedValue({
+        network: 'TESTNET',
+        networkPassphrase,
+        error: undefined,
+      });
+    });
+
     it('returns signed XDR on success', async () => {
       freighterApiMock.signTransaction.mockResolvedValue({
-        signedTxXdr: 'SIGNED_XDR',
+        envelope_xdr: 'VFNfWERSLQo=',
         error: undefined,
       });
 
       const adapter = new FreighterWalletAdapter();
       const result = await adapter.signTransaction('RAW_XDR', {
-        networkPassphrase: 'Test SDF Network ; September 2015',
+        networkPassphrase,
       });
 
-      expect(result).toBe('SIGNED_XDR');
+      expect(result).toBe('VFNfWERSLQo=');
     });
 
     it('throws on user rejection', async () => {
       freighterApiMock.signTransaction.mockResolvedValue({
-        signedTxXdr: '',
+        envelope_xdr: '',
         error: { code: 4, message: 'Transaction rejected by user' },
       });
 
       const adapter = new FreighterWalletAdapter();
       await expect(
         adapter.signTransaction('RAW_XDR', {
-          networkPassphrase: 'Test SDF Network ; September 2015',
+          networkPassphrase,
         }),
-      ).rejects.toThrow('Transaction rejected by user');
+      ).rejects.toThrow('cancelled by the user');
     });
   });
 
@@ -295,6 +327,65 @@ describe('FreighterWalletAdapter', () => {
 
       expect(result.publicKey).toBe('GCACHEDKEY1234567890123456789012345678901');
       expect(result.network).toBe('TESTNET');
+    });
+  });
+
+  describe('MIN_FREIGHTER_VERSION', () => {
+    it('exports a minimum Freighter version constant', async () => {
+      const { MIN_FREIGHTER_VERSION } = await import('../src/wallet');
+      expect(MIN_FREIGHTER_VERSION).toBe('6.0.0');
+    });
+  });
+
+  describe('Freighter version check', () => {
+    beforeEach(() => {
+      freighterApiMock.isConnected.mockReset();
+      freighterApiMock.requestAccess.mockReset();
+      freighterApiMock.getNetworkDetails.mockReset();
+      freighterApiMock.getAddress.mockReset();
+      // Default: freighter-api exposes a compatible version
+      (freighterApiMock as unknown as { version?: string }).version = '6.1.0';
+    });
+
+    it('connect succeeds when freighter-api exposes a version at or above minimum', async () => {
+      freighterApiMock.requestAccess.mockResolvedValue({
+        address: 'GTESTACCOUNT12345678901234567890123456789012',
+        error: undefined,
+      });
+      freighterApiMock.getNetworkDetails.mockResolvedValue({
+        network: 'TESTNET',
+        networkPassphrase: 'Test SDF Network ; September 2015',
+        error: undefined,
+      });
+
+      const adapter = new FreighterWalletAdapter();
+      await expect(adapter.connect()).resolves.toBeDefined();
+    });
+
+    it('connect throws when freighter-api exposes a version below minimum', async () => {
+      const { FreighterInstallCheckError } = await import('../src/errors');
+
+      (freighterApiMock as unknown as { version?: string }).version = '5.0.0';
+
+      const adapter = new FreighterWalletAdapter();
+      await expect(adapter.connect()).rejects.toBeInstanceOf(FreighterInstallCheckError);
+    });
+
+    it('connect proceeds when freighter-api does not expose a version', async () => {
+      delete (freighterApiMock as unknown as { version?: string }).version;
+
+      freighterApiMock.requestAccess.mockResolvedValue({
+        address: 'GTESTACCOUNT12345678901234567890123456789012',
+        error: undefined,
+      });
+      freighterApiMock.getNetworkDetails.mockResolvedValue({
+        network: 'TESTNET',
+        networkPassphrase: 'Test SDF Network ; September 2015',
+        error: undefined,
+      });
+
+      const adapter = new FreighterWalletAdapter();
+      await expect(adapter.connect()).resolves.toBeDefined();
     });
   });
 });

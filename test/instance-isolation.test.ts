@@ -31,10 +31,10 @@ const { mockRegistry, specFromWasmSpy } = vi.hoisted(() => {
       funcArgsToScVals: () => [],
       funcResToNative: (_method: string, _value: unknown) => ({
         id: 1n,
-        owner: 'GOWNER',
-        token: 'CTOKEN',
+        owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+        token: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
         balance: 1_000_000n,
-        beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+        beneficiaries: [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }],
         checkin_period_days: 90n,
         grace_period_days: 7n,
         last_checkin: 1_700_000_000n,
@@ -49,7 +49,10 @@ const { mockRegistry, specFromWasmSpy } = vi.hoisted(() => {
   return { mockRegistry, specFromWasmSpy };
 });
 
-vi.mock('@stellar/stellar-sdk', () => {
+vi.mock('@stellar/stellar-sdk', async () => {
+  const { StrKey } = await vi.importActual<typeof import('@stellar/stellar-sdk')>(
+    '@stellar/stellar-sdk',
+  );
   class MockAccount {
     constructor(
       public readonly accountId: string,
@@ -120,7 +123,7 @@ vi.mock('@stellar/stellar-sdk', () => {
         fee: this.options.fee,
         networkPassphrase: this.options.networkPassphrase,
         operation: this.operation,
-        toXDR: () => 'TX_XDR',
+        toXDR: () => 'VFNfWERSLQo=',
       };
     }
     static fromXDR(_xdr: string, _networkPassphrase: string) {
@@ -134,6 +137,7 @@ vi.mock('@stellar/stellar-sdk', () => {
     Account: MockAccount,
     BASE_FEE: '100',
     Contract: MockContract,
+    StrKey,
     Networks: { PUBLIC: 'PUBLIC', TESTNET: 'TESTNET' },
     Transaction: MockTransaction,
     TransactionBuilder: MockTransactionBuilder,
@@ -178,6 +182,7 @@ vi.mock('@stellar/stellar-sdk', () => {
 vi.mock('../src/wallet', () => ({
   freighterAdapter: { getPublicKey: vi.fn(), signTransaction: vi.fn() },
   getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
   signTransaction: vi.fn(async (tx: string) => tx),
   getDefaultWalletAdapter: vi.fn(() => ({
     isConnected: async () => true,
@@ -195,6 +200,7 @@ vi.mock('../src/wallet', () => ({
     getPublicKey: async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
     signTransaction: async (tx: string) => tx,
   })),
+  assertWalletSessionActive: vi.fn(async () => {}),
 }));
 
 import { SoroWillClient } from '../src/SoroWillClient';

@@ -9,10 +9,10 @@ function makeStubSpec(willStatus: string, balance: bigint = 0n) {
     funcResToNative: (_method: string, _value: xdr.ScVal) => {
       return {
         id: 1n,
-        owner: 'GOWNER',
-        token: 'CTOKEN',
+        owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+        token: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
         balance,
-        beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+        beneficiaries: [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }],
         checkin_period_days: 90n,
         grace_period_days: 7n,
         last_checkin: 1_700_000_000n,
@@ -42,6 +42,7 @@ const TEST_ACCOUNT = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 
 vi.mock('../src/wallet', () => ({
   getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
   signTransaction: vi.fn(async (tx: string) => tx),
   getDefaultWalletAdapter: vi.fn(() => ({
     isConnected: async () => true,
@@ -51,6 +52,7 @@ vi.mock('../src/wallet', () => ({
     getPublicKey: async () => TEST_ACCOUNT,
     signTransaction: async (tx: string) => tx,
   })),
+  assertWalletSessionActive: vi.fn(async () => {}),
 }));
 
 import { SoroWillClient, type SoroWillRpcServer } from '../src/SoroWillClient';
@@ -160,7 +162,12 @@ describe('Edge case: Cancelled will with zero balance', () => {
     });
 
     await expect(
-      client.updateBeneficiaries({ willId: '1', beneficiaries: [{ address: 'GNEWBEN', percentage: 100 }] })
+      client.updateBeneficiaries({
+        willId: '1',
+        beneficiaries: [
+          { address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 },
+        ],
+      })
     ).rejects.toThrow(WillNotActiveError);
   });
 });

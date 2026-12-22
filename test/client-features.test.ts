@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/wallet', () => ({
   freighterAdapter: {
     getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
     signTransaction: vi.fn(async (transactionXdr: string) => transactionXdr),
   },
   getDefaultWalletAdapter: vi.fn(() => ({
@@ -15,11 +16,19 @@ vi.mock('../src/wallet', () => ({
     disconnect: async () => undefined,
   })),
   getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
   signTransaction: vi.fn(async (transactionXdr: string) => transactionXdr),
+  assertWalletSessionActive: vi.fn(async () => {}),
 }));
 
 import { SoroWillClient } from '../src/SoroWillClient';
-import { mapContractError, NotOwnerError, RequestTimeoutError } from '../src/errors';
+import {
+  mapContractError,
+  NotOwnerError,
+  RequestTimeoutError,
+  UnsupportedBatchSizeError,
+} from '../src/errors';
+import { HookManager } from '../src/hooks';
 import { RequestQueue } from '../src/requestQueue';
 
 describe('RequestQueue', () => {
@@ -64,10 +73,11 @@ describe('contract error mapping', () => {
 });
 
 describe('batch transactions', () => {
-  it('prepares, signs, and submits two operations as one transaction', async () => {
+  it('prepares, signs, and submits a single operation as one transaction', async () => {
     let preparedOperationCount = 0;
     const fakeSpec = {
       funcArgsToScVals: () => [] as xdr.ScVal[],
+      funcResToNative: () => null,
     };
     const fakeServer = {
       getAccount: async (publicKey: string) => new Account(publicKey, '0'),
@@ -89,13 +99,68 @@ describe('batch transactions', () => {
     });
     Object.defineProperty(client, 'specPromise', { value: Promise.resolve(fakeSpec) });
 
+    await expect(client.batch([{ method: 'first_operation', args: {} }])).resolves.toEqual({
+      txHash: 'batch-hash',
+      createdAt: 1_700_000_000,
+      success: true,
+      results: [{ method: 'first_operation', args: {}, returnValue: null }],
+    });
+    expect(preparedOperationCount).toBe(1);
+  });
+
+  it('rejects batches with more than one operation, since Soroban allows one invocation per transaction', async () => {
+    const getAccount = vi.fn();
+    const client = new SoroWillClient({
+      network: 'testnet',
+      contractId: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
+      rpcServer: { getAccount } as never,
+    });
+
     await expect(
       client.batch([
         { method: 'first_operation', args: {} },
         { method: 'second_operation', args: {} },
       ]),
-    ).resolves.toEqual({ txHash: 'batch-hash', createdAt: 1_700_000_000 });
-    expect(preparedOperationCount).toBe(2);
+    ).rejects.toThrow(UnsupportedBatchSizeError);
+    expect(getAccount).not.toHaveBeenCalled();
+  });
+
+  it('runs invoke hooks for the operation', async () => {
+    const fakeSpec = {
+      funcArgsToScVals: () => [] as xdr.ScVal[],
+      funcResToNative: () => null,
+    };
+    const fakeServer = {
+      getAccount: async (publicKey: string) => new Account(publicKey, '0'),
+      prepareTransaction: async (transaction: Transaction) => transaction,
+      sendTransaction: async () => ({ status: 'PENDING', hash: 'batch-hash' }),
+      pollTransaction: async () => ({
+        status: 'SUCCESS',
+        createdAt: 1_700_000_000,
+        returnValue: xdr.ScVal.scvVoid(),
+      }),
+    };
+    const hooks = new HookManager();
+    const beforeMethods: string[] = [];
+    const afterResults: Array<{ method: string; txHash: string | null; error: string | null }> = [];
+    hooks.onBeforeInvoke(({ method }) => {
+      beforeMethods.push(method);
+    });
+    hooks.onAfterInvoke(({ method, txHash, error }) => {
+      afterResults.push({ method, txHash, error });
+    });
+    const client = new SoroWillClient({
+      network: 'testnet',
+      contractId: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
+      hooks,
+      rpcServer: fakeServer as never,
+    });
+    Object.defineProperty(client, 'specPromise', { value: Promise.resolve(fakeSpec) });
+
+    await client.batch([{ method: 'first_operation', args: { value: 1 } }]);
+
+    expect(beforeMethods).toEqual(['first_operation']);
+    expect(afterResults).toEqual([{ method: 'first_operation', txHash: 'batch-hash', error: null }]);
   });
 });
 
@@ -113,10 +178,10 @@ describe('mapWill trigger_time decoding', () => {
         result: {
           retval: {
             id: 1n,
-            owner: 'GOWNER',
-            token: 'CTOKEN',
+            owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+            token: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
             balance: 1000n,
-            beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+            beneficiaries: [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }],
             checkin_period_days: 90n,
             grace_period_days: 7n,
             last_checkin: 1_700_000_000n,
@@ -150,10 +215,10 @@ describe('mapWill trigger_time decoding', () => {
         result: {
           retval: {
             id: 1n,
-            owner: 'GOWNER',
-            token: 'CTOKEN',
+            owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+            token: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
             balance: 1000n,
-            beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+            beneficiaries: [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }],
             checkin_period_days: 90n,
             grace_period_days: 7n,
             last_checkin: 1_700_000_000n,
@@ -182,6 +247,7 @@ describe('sendTransaction status handling', () => {
   it('throws a distinct error for TRY_AGAIN_LATER status', async () => {
     const fakeSpec = {
       funcArgsToScVals: () => [] as xdr.ScVal[],
+      funcResToNative: () => null,
     };
     const fakeServer = {
       getAccount: async (publicKey: string) => new Account(publicKey, '0'),
@@ -206,6 +272,7 @@ describe('sendTransaction status handling', () => {
   it('proceeds to poll on DUPLICATE status', async () => {
     const fakeSpec = {
       funcArgsToScVals: () => [] as xdr.ScVal[],
+      funcResToNative: () => null,
     };
     let pollCalled = false;
     const fakeServer = {
@@ -230,13 +297,19 @@ describe('sendTransaction status handling', () => {
 
     await expect(
       client.batch([{ method: 'dummy', args: {} }]),
-    ).resolves.toEqual({ txHash: 'dup-hash', createdAt: 1_700_000_000 });
+    ).resolves.toEqual({
+      txHash: 'dup-hash',
+      createdAt: 1_700_000_000,
+      success: true,
+      results: [{ method: 'dummy', args: {}, returnValue: null }],
+    });
     expect(pollCalled).toBe(true);
   });
 
   it('throws on ERROR status without polling', async () => {
     const fakeSpec = {
       funcArgsToScVals: () => [] as xdr.ScVal[],
+      funcResToNative: () => null,
     };
     let pollCalled = false;
     const fakeServer = {
@@ -283,6 +356,7 @@ describe('pollAttempts option', () => {
   it('passes custom pollAttempts to pollTransaction', async () => {
     const fakeSpec = {
       funcArgsToScVals: () => [] as xdr.ScVal[],
+      funcResToNative: () => null,
     };
     let receivedAttempts = 0;
     const fakeServer = {

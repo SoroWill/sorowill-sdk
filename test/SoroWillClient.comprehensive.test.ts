@@ -7,10 +7,10 @@ const VOID_SCVAL = xdr.ScVal.scvVoid();
 function makeStubSpec() {
   const rawWill = {
     id: 1n,
-    owner: 'GOWNER',
-    token: 'CTOKEN',
+    owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+    token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
     balance: 1_000_000n,
-    beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+    beneficiaries: [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }],
     checkin_period_days: 90n,
     grace_period_days: 7n,
     last_checkin: 1_700_000_000n,
@@ -59,6 +59,8 @@ const TEST_ACCOUNT = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 vi.mock('../src/wallet', () => ({
   getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
   signTransaction: vi.fn(async (tx: string) => tx),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
+  assertWalletSessionActive: vi.fn(async () => {}),
   getDefaultWalletAdapter: vi.fn(() => ({
     isConnected: async () => true,
     connect: async () => ({ publicKey: TEST_ACCOUNT, network: 'testnet', networkPassphrase: 'Test SDF Network ; September 2015' }),
@@ -84,7 +86,16 @@ function makeRpcServer(simImpl?: () => Promise<unknown>, wasmImpl?: () => Promis
       if (simImpl) return (await simImpl()) as never;
       return { transactionData: 'AAAA', result: { retval: VOID_SCVAL } } as never;
     },
-    async getAccount(address: string) { return new Account(address, '1'); },
+    async getAccount(address: string) {
+      // Real fixes expect a real strkey; fixtures may use fake addresses like
+      // 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG' which fail Account's strkey validation. Return a minimal stub
+      // for those so beneficiary-funding validation considers them funded.
+      try {
+        return new Account(address, '1');
+      } catch {
+        return { accountId: address, sequenceNumber: '1' } as never;
+      }
+    },
     async prepareTransaction(tx: unknown) { return tx as never; },
     async sendTransaction() { return { status: 'PENDING', hash: 'abc123' } as never; },
     async pollTransaction() {
@@ -245,7 +256,7 @@ describe('SoroWillClient public methods', () => {
     });
     const will = await client.getWill('1');
     expect(will.id).toBe('1');
-    expect(will.owner).toBe('GOWNER');
+    expect(will.owner).toBe('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF');
     expect(will.status).toBe('Active');
   });
 
@@ -255,7 +266,7 @@ describe('SoroWillClient public methods', () => {
       contractId: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
       rpcServer: makeRpcServer() as unknown as SoroWillRpcServer,
     });
-    const wills = await client.getWillsByOwner('GOWNER');
+    const wills = await client.getWillsByOwner('GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG');
     expect(Array.isArray(wills)).toBe(true);
     expect(wills[0]?.id).toBe('1');
   });
@@ -266,7 +277,7 @@ describe('SoroWillClient public methods', () => {
       contractId: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
       rpcServer: makeRpcServer() as unknown as SoroWillRpcServer,
     });
-    const wills = await client.getWillsByBeneficiary('GBEN');
+    const wills = await client.getWillsByBeneficiary('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF');
     expect(Array.isArray(wills)).toBe(true);
     expect(wills[0]?.id).toBe('1');
   });
@@ -278,9 +289,11 @@ describe('SoroWillClient public methods', () => {
       rpcServer: makeRpcServer() as unknown as SoroWillRpcServer,
     });
     const result = await client.createWill({
-      token: 'CTOKEN',
+      token: 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526',
       amount: '1000000',
-      beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+      beneficiaries: [
+        { address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 },
+      ],
       checkinPeriodDays: 90,
       gracePeriodDays: 7,
       guardians: [],
@@ -350,7 +363,9 @@ describe('SoroWillClient public methods', () => {
     });
     const result = await client.updateBeneficiaries({
       willId: '1',
-      beneficiaries: [{ address: 'GBEN2', percentage: 100 }],
+      beneficiaries: [
+        { address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 },
+      ],
     });
     expect(result.txHash).toBe('abc123');
   });

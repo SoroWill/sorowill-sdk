@@ -8,6 +8,28 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
+## Requirements
+
+- **Node.js 22+** (see `engines` in `package.json`) or a modern browser.
+- **A Stellar wallet for any state-changing call.** Read-only methods work without a wallet, but every method that signs and submits a transaction (creating a will, checking in, claiming, etc.) needs a connected, compatible wallet. The default and most common setups are:
+  - **[Freighter](https://www.freighter.app/)** browser extension — the default `freighterAdapter`. Install it from [freighter.app](https://www.freighter.app/) and install the optional peer `@stellar/freighter-api`.
+  - **WalletConnect-compatible mobile wallets** (e.g. [LOBSTR](https://lobstr.co/)) via `WalletConnectAdapter` — requires a WalletConnect project ID from [WalletConnect Cloud](https://cloud.walletconnect.com/). See [Pairing LOBSTR](#pairing-lobstr).
+  - Other supported adapters: Albedo (`createAlbedoAdapter()`), Ledger (`@ledgerhq/hw-app-str`, see [Connecting Ledger](#connecting-ledger)), Hana, HOT, and any injected wallet. See [Pluggable wallets](#pluggable-wallets).
+  - Scripts, CI, and servers without a browser wallet can use `KeypairSigner` — see [Scripts, automation, and testing](#scripts-automation-and-testing-keypairsigner).
+- **A funded account on the target network** (use [Friendbot](https://developers.stellar.org/docs/learn/fundamentals/networks#friendbot) on testnet), with the wallet switched to the same network as the client.
+
+### Troubleshooting wallet connection
+
+| Symptom | Likely cause and fix |
+|---|---|
+| `isFreighterInstalled()` returns `false` | The Freighter extension is not installed or not enabled for this site. Install it from [freighter.app](https://www.freighter.app/) and reload the page. |
+| `Cannot find module '@stellar/freighter-api'` | The optional peer is missing. Run `npm install @stellar/freighter-api`, or pass a different wallet adapter. |
+| Wallet network mismatch error | The wallet is on a different network (e.g. Mainnet vs Testnet). Switch the network in the wallet to match the client's `networkPassphrase`. |
+| Connection prompt never appears | The user dismissed or blocked the popup, or the page is not served over `https`/`localhost`. Retry `connectWallet()` from a user gesture (click handler). |
+| WalletConnect pairing hangs | Invalid/missing WalletConnect project ID, or the mobile wallet is not on the same network. Re-check the project ID and re-scan the QR code. |
+| `Account not found` when submitting | The wallet's account is not funded on this network. Fund it (Friendbot on testnet) and retry. |
+| Nothing works in Node.js | Browser wallets are unavailable outside a browser. Use `KeypairSigner` for scripts and tests. |
+
 ## Installation
 
 ```bash
@@ -22,6 +44,104 @@ npm install @stellar/freighter-api
 
 If you only use another adapter (e.g. `createAlbedoAdapter()`, `WalletConnectAdapter`), you can skip it.
 
+## Compatibility
+
+### Node.js
+- **Minimum version:** Node.js 22+
+- The SDK targets modern Node.js versions that include native `fetch` support and ES2022+ features
+
+### Browser compatibility
+- **Chrome/Edge:** 64+
+- **Firefox:** 57+
+- **Safari:** 11.1+
+- **Mobile browsers:** iOS Safari 11.3+, Chrome Android 64+
+- **Requires:** `fetch` API (native or polyfilled for older environments)
+
+For older environments, you can polyfill `fetch` using [`node-fetch`](https://www.npmjs.com/package/node-fetch) (v3+, ESM) or [`cross-fetch`](https://www.npmjs.com/package/cross-fetch). See [Custom fetch](#custom-fetch--environments-without-a-global-fetch) for setup instructions.
+
+### CommonJS vs ESM
+
+`@sorowill/sdk` is published as **ES Modules (ESM) only**. The package sets `"type": "module"` and ships a single ESM bundle — there is no CommonJS build.
+
+- **ESM (recommended):** Works out of the box in Node.js 22+, Vite, esbuild, and Webpack 5+.
+- **CommonJS (`require`):** Not supported. If your project uses CommonJS, you must either migrate to ESM (`import`) or use a [dynamic `import()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import) expression to load the SDK asynchronously.
+
+The React sub-path (`@sorowill/sdk/react`) also uses static `import` syntax and is fully compatible with ESM-only bundlers. It does **not** use `createRequire` or any CommonJS interop.
+
+### Bundler setup
+
+| Bundler | Minimum version | Notes |
+|---|---|---|
+| **Vite** | 4.x+ | Works without extra config. If you hit `Can't resolve '@stellar/stellar-sdk'`, add it to `optimizeDeps.include` — see [Vite setup](#vite) below. |
+| **esbuild** | 0.17+ | Pass `--bundle --format=esm`. The SDK is ESM-only; `--format=cjs` is not supported. |
+| **Webpack** | 5.x+ | Ensure `experiments.outputModule: true` or use `type: 'module'` in output. |
+| **Next.js** | 13+ (App Router) | Add the SDK and `@stellar/stellar-sdk` to `transpilePackages` — see [Next.js setup](#nextjs) below. |
+| **Rollup** | 3.x+ | Works without extra config; use `@rollup/plugin-node-resolve` with `exportConditions: ['import']`. |
+
+#### Vite
+
+No special config is required for most projects. If Vite reports a pre-bundling error for `@stellar/stellar-sdk` or `@sorowill/sdk`, add both to `optimizeDeps.include`:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  optimizeDeps: {
+    include: ['@sorowill/sdk', '@stellar/stellar-sdk'],
+  },
+});
+```
+
+#### Next.js
+
+Next.js compiles dependencies through its own CommonJS pipeline by default. To use ESM packages, add them to `transpilePackages` in `next.config.js` (or `next.config.ts`):
+
+```js
+// next.config.js
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  transpilePackages: ['@sorowill/sdk', '@stellar/stellar-sdk'],
+};
+
+module.exports = nextConfig;
+```
+
+If you are on Next.js 13+ with the App Router, this is the recommended approach. For Pages Router projects on older Next.js versions, consider upgrading or using a dynamic `import()` inside `getServerSideProps` / `getStaticProps`.
+
+#### esbuild
+
+Bundle the SDK with ESM output:
+
+```bash
+esbuild src/index.ts --bundle --format=esm --platform=browser --outfile=dist/bundle.js
+```
+
+For Node.js scripts:
+
+```bash
+esbuild src/script.ts --bundle --format=esm --platform=node --outfile=dist/script.mjs
+```
+
+## Upgrading
+
+Breaking changes between SDK versions are documented in
+[MIGRATION.md](./MIGRATION.md), with before/after code examples and any
+one-time data migrations. The guide is also shipped in the npm package at
+`node_modules/@sorowill/sdk/MIGRATION.md`.
+
+While the SDK is pre-1.0, minor releases may contain breaking changes, so
+prefer a tilde range (`"@sorowill/sdk": "~0.1.1"`) or an exact version. When
+upgrading:
+
+1. Read every MIGRATION.md section between your current and target versions.
+2. Install the exact target version (`npm install @sorowill/sdk@<version> --save-exact`).
+3. Run `npx tsc --noEmit` — most breaking type changes surface as compile errors.
+4. Migrate any persisted SDK data (stored `Will`/`Beneficiary` objects, persisted read cache).
+5. Verify your flows on testnet before deploying to mainnet.
+
+See [CHANGELOG.md](./CHANGELOG.md) for the full list of changes in each release.
+
 ## Quick Start
 
 ```ts
@@ -32,8 +152,15 @@ import {
   toStroops,
 } from '@sorowill/sdk';
 
-// Connect the user's Freighter wallet.
-const wallet = await connectWallet();
+let wallet;
+try {
+  // Connect the user's Freighter wallet.
+  wallet = await connectWallet();
+} catch (error) {
+  // Handle wallet connection failures: Freighter not installed, locked, or connection rejected
+  console.error('Failed to connect wallet:', error);
+  process.exit(1);
+}
 
 // Quickest way to get started — uses the maintainer-managed default testnet
 // contract address (see DEFAULT_CONTRACT_IDS for the value):
@@ -63,17 +190,26 @@ const client = SoroWillClient.forNetwork('testnet', {
 
 // Create a will locking 1,000 USDC, split 60/40 between two beneficiaries,
 // with a 90-day check-in period and a 7-day grace period.
-const { willId, txHash } = await client.createWill({
-  token: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA', // testnet USDC SAC
-  amount: toStroops('1000').toString(),
-  beneficiaries: [
-    { address: 'GBEN...AAAA', percentage: 60 },
-    { address: 'GBEN...BBBB', percentage: 40 },
-  ],
-  checkinPeriodDays: 90,
-  gracePeriodDays: 7,
-  guardians: [],
-});
+let willId: string, txHash: string;
+try {
+  const result = await client.createWill({
+    token: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA', // testnet USDC SAC
+    amount: toStroops('1000').toString(),
+    beneficiaries: [
+      { address: 'GBEN...AAAA', percentage: 60 },
+      { address: 'GBEN...BBBB', percentage: 40 },
+    ],
+    checkinPeriodDays: 90,
+    gracePeriodDays: 7,
+    guardians: [],
+  });
+  willId = result.willId;
+  txHash = result.txHash;
+} catch (error) {
+  // Handle transaction failures: simulation failure, insufficient balance, signing rejection, RPC timeout, submission failure
+  console.error('Failed to create will:', error);
+  process.exit(1);
+}
 
 console.log(`Created will #${willId} in tx ${txHash}`);
 
@@ -85,6 +221,17 @@ console.log(`Next check-in due by ${nextDeadline.toISOString()}`);
 const will = await client.getWill(willId);
 console.log(will.status, will.balance, will.beneficiaries);
 ```
+
+## Guides
+
+- [Quick start](./docs/QUICKSTART.md): the full Create → Top up → Check in → Claim flow
+- [Best practices](./docs/BEST_PRACTICES.md): rate limits, caching, batching, and performance
+- [Troubleshooting](./docs/TROUBLESHOOTING.md): common errors and how to fix them
+- [Migration guide](./docs/MIGRATION.md): upgrading from v0.0.x to v0.1.x
+- [Integrity checks](./docs/INTEGRITY.md): input validation, response verification, and signature checks
+- [Atomicity](./docs/ATOMICITY.md): transaction atomicity guarantees and Soroban's one-operation limit
+- [Durability](./docs/DURABILITY.md): retries, caching, polling, and surviving transient failures
+- [Isolation](./docs/ISOLATION.md): client, network, signer, and event-subscription isolation
 
 ## API Reference
 
@@ -101,35 +248,45 @@ console.log(will.status, will.balance, will.beneficiaries);
 | `previewFee` | Simulates a state-changing method and returns its estimated Soroban resource fee | `method`, `params` | `Promise<{ resourceFee }>` |
 | `getNetworkFeeStats` | Passes through network-wide classic-fee/surge-pricing stats (no wallet required) | — | `Promise<rpc.Api.GetFeeStatsResponse>` |
 | `getWill` | Reads the full state of a will (no wallet required) | `willId` | `Promise<Will>` |
+| `getWills` | Reads multiple wills in a single batch RPC call (`get_wills`), with optional client-side pagination (max 50 IDs) | `willIds`, `PaginationOptions?` | `Promise<Will[] \| { wills, nextCursor }>` |
 | `getWillsByOwner` | Lists every will owned by an address, with optional client-side pagination | `owner`, `PaginationOptions?` | `Promise<Will[] \| { wills, nextCursor }>` |
 | `getWillsByBeneficiary` | Lists every will an address is named in, with optional client-side pagination | `beneficiary`, `PaginationOptions?` | `Promise<Will[] \| { wills, nextCursor }>` |
 | `guardianTrigger` | Casts a guardian vote; 2 of 3 forces an early release | `willId` | `Promise<{ txHash }>` |
-| `batch` | Simulates, signs, and submits multiple contract operations atomically | `BatchOperation[]` | `Promise<BatchResult>` |
+| `batch` | Simulates, signs, and submits a single raw contract operation (Soroban allows one per transaction) | `BatchOperation[]` | `Promise<BatchResult>` |
 
 Every method also accepts an optional final `{ timeoutMs }` argument. RPC work flows through a
 shared FIFO queue configured by `maxConcurrentRequests` and `requestsPerSecond`, preventing bursts
 of reads or writes from overwhelming a public endpoint. A timeout rejects with
 `RequestTimeoutError`.
 
+## Client options
+
+Pass options to the `SoroWillClient` constructor (or to `forNetwork()`/`fromEnv()`) to configure behavior:
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `contractId` | string | Network-specific (see `DEFAULT_CONTRACT_IDS`) | Contract address on the target network |
+| `rpcUrl` | string | Mainnet or Testnet endpoint | Soroban RPC endpoint for transaction operations |
+| `networkPassphrase` | string | Networks.TESTNET or MAINNET | Network identifier (checked against the connected wallet) |
+| `timeoutMs` | number | `30000` | Milliseconds to wait for each RPC request before rejecting with `RequestTimeoutError` |
+| `maxConcurrentRequests` | number | `4` | Maximum number of simultaneous RPC requests |
+| `requestsPerSecond` | number | `10` | Rate limit: max requests started per rolling one-second window |
+| `pollAttempts` | number | `30` | Max attempts when polling for transaction finality; increase under mainnet congestion |
+| `autoFeeBumpOnTimeout` | boolean | `false` | **When `true`: if a transaction doesn't land within the poll window, the SDK automatically rebuilds and resubmits with a higher fee.** This means a second, higher-fee transaction may be submitted on your behalf without explicit re-signing. Defaults to `false` (disabled). Set to `true` only if you want this automatic retry behavior and are prepared for the cost implication (two transactions instead of one). See the fee-bump helpers section for manual fee-bump control. |
+| `transactionTimeoutSeconds` | number | `30` | Validity window (in seconds) for every built transaction; increase if your signing flow takes longer than 30 seconds (e.g. hardware wallets requiring user approval on-device) |
+| `debug` | boolean | `false` | Enable structured debug logging of operation builds, simulations, and submissions (no secrets logged) |
+| `readCache` | object | — | Read-cache configuration: `{ ttlMs: number, persistence?: CachePersistenceAdapter }` for in-memory or persistent caching across reloads |
+| `retry` | object | — | Transient-failure retry configuration: `{ maxAttempts: number, initialDelayMs: number }` with exponential backoff |
+| `wallet` | WalletAdapter | `freighterAdapter` | Wallet adapter for signing (Freighter, Ledger, WalletConnect, Hana, HOT, Albedo, LOBSTR, etc.) |
+| `spec` | ContractSpec | — | Advanced: pre-loaded contract spec to skip lazy WASM fetch on first call |
+| `specJson` | Uint8Array | — | Advanced: pre-loaded contract WASM bytes to skip lazy `getContractWasmByContractId` RPC call |
+
 ## Batch transactions
 
-`batch` combines native contract calls into one Stellar transaction and therefore one Freighter
-signature prompt:
+`batch` submits a raw contract call by its native method name and arguments:
 
 ```ts
 const result = await client.batch([
-  {
-    method: 'create_will',
-    args: {
-      owner: wallet.publicKey,
-      token: 'CBIEL...DAMA',
-      amount: 10_000_000n,
-      beneficiaries: [{ address: 'GBEN...AAAA', percentage: 100 }],
-      checkin_period_days: 90n,
-      grace_period_days: 7n,
-      guardians: [],
-    },
-  },
   {
     method: 'check_in',
     args: { will_id: 1n, owner: wallet.publicKey },
@@ -137,7 +294,165 @@ const result = await client.batch([
 ]);
 ```
 
-The whole batch is simulated and assembled together, signed once, and submitted atomically.
+Soroban transactions may contain only a single `InvokeHostFunction` operation, so multiple contract
+calls cannot be combined into one atomic transaction. `batch` therefore accepts exactly one
+operation and throws `UnsupportedBatchSizeError` for larger batches; submit each call separately.
+
+### Network validation (#550)
+
+Every `BatchOperation` may declare the Stellar network it targets:
+
+```ts
+const result = await client.batch([
+  {
+    method: 'check_in',
+    args: { will_id: 1n, owner: wallet.publicKey },
+    network: 'testnet', // optional — 'testnet' | 'mainnet'
+  },
+]);
+```
+
+The SDK validates the network of every operation **before** any transaction is built, signed, or
+submitted:
+
+- Operations that omit `network` inherit the client's configured network.
+- All operations that declare a `network` must declare the *same* network.
+- That network must match the network the client is configured for.
+
+A violation throws `BatchNetworkMismatchError` (with `clientNetwork`, `operationNetwork`,
+`operationIndex`, and — for a conflicting batch — `conflictingOperationIndex`/`conflictingNetwork`),
+so a batch can never silently mix testnet and mainnet operations.
+
+## Event subscriptions
+
+`subscribeToEvents(listener, options)` returns an `EventSubscription` handle:
+
+```ts
+const subscription = await client.subscribeToEvents(
+  (event) => console.log(event.type, event.id),
+  { transport: 'auto', onError: (err) => console.error(err) },
+);
+
+subscription.unsubscribe(); // or subscription.close()
+```
+
+**Handler semantics.** A subscription has **exactly one** handler — the `listener` passed to
+`subscribeToEvents()`. The returned handle exposes no way to attach a second one.
+
+- **Exclusivity**: each event is delivered to that one listener only; events are never fanned out to
+  multiple handlers of the same subscription. To serve several consumers, call `subscribeToEvents()`
+  once per consumer — each subscription then receives its own copy of the stream.
+- **Ordering**: events are delivered in the order the network produced them (ascending ledger
+  sequence, and within a ledger, ascending event order). Delivery is strictly sequential: the next
+  event is not dispatched until the listener for the previous one has returned.
+- **Error isolation**: if the listener throws, the failure is contained to that single event. The
+  subscription stays open, the remaining events are still delivered, and the error is reported through
+  `EventSubscriptionOptions.onError`. This holds for both the WebSocket and the polling transport.
+
+## Debugging and structured logging
+
+The SDK includes a built-in structured debug logger that emits JSON logs for every operation: builds, simulations, submissions, polls, successes, and errors. This is useful for diagnosing failing or slow contract calls, monitoring transaction lifecycle, and understanding RPC behavior under load.
+
+### Enabling debug logging
+
+Pass `debug: true` when constructing the client:
+
+```ts
+const client = new SoroWillClient({
+  network: 'testnet',
+  contractId: 'C...',
+  debug: true,  // Enable structured logging
+});
+```
+
+Alternatively, set the `SOROWILL_DEBUG` environment variable to any non-empty value. This is useful in CI scripts, automated tests, and server-side Node.js scripts where passing a constructor flag is not convenient:
+
+```bash
+SOROWILL_DEBUG=1 node my-script.mjs
+```
+
+### Production safety guard
+
+Debug logging is automatically suppressed in production environments, even if `debug: true` is passed to the constructor. The SDK detects production mode via:
+
+- **Node.js / server-side:** `process.env.NODE_ENV === 'production'`
+- **Vite / browser bundlers:** `import.meta.env.MODE === 'production'`
+
+This means debug logging can safely be left enabled in non-production builds without the risk of it emitting logs in your production deployment. If you need structured logging in production, route it through your own observability pipeline instead of the built-in console logger.
+
+### Log output format
+
+The logger emits structured JSON to the console (via `console.log`) at each step of an operation. For example, you should expect to see logs like:
+
+```json
+{
+  "timestamp": "2024-01-15T10:30:45.123Z",
+  "phase": "build",
+  "operation": "check_in",
+  "details": {
+    "willId": "123",
+    "owner": "GABC..."
+  }
+}
+```
+
+```json
+{
+  "timestamp": "2024-01-15T10:30:46.456Z",
+  "phase": "simulate",
+  "operation": "check_in",
+  "details": {
+    "fee": "100000"
+  }
+}
+```
+
+```json
+{
+  "timestamp": "2024-01-15T10:30:47.789Z",
+  "phase": "submit",
+  "operation": "check_in",
+  "details": {
+    "txHash": "abcd1234..."
+  }
+}
+```
+
+### Privacy guarantee
+
+The DebugLogger is designed with a **no-secrets-logged guarantee**: it never logs private keys, secret seeds, or the private key material from any connected wallet. All logged data is either:
+
+- Operation parameters (amounts, addresses, flags)
+- RPC request/response metadata (fees, transaction hashes, XDR)
+- Timing and diagnostic information (phases, durations, error types)
+
+This makes it safe to forward debug logs to your own internal logging pipeline (e.g., a logging service, analytics tool, or error tracker) without worrying about leaking credentials.
+
+### Stack traces and error reports
+
+When `debug: true`, `error` log entries include the error's `stack` so you can pinpoint where a failure occurred. Stacks are omitted when debug logging is off.
+
+To collect details for a support request, use `client.reportError(err)`. It returns a JSON-serializable object with the error's name, message, code, stack, cause, contract ID, and network passphrase:
+
+```ts
+try {
+  await client.checkIn(willId);
+} catch (err) {
+  console.error(JSON.stringify(client.reportError(err), null, 2));
+}
+```
+
+## Fees and Soroban resource costs
+
+`getNetworkFeeStats()` only reports network *inclusion* fees. Soroban calls also pay a resource fee (CPU, memory, ledger I/O, storage rent) that varies per operation — a `merge_wills` with many beneficiaries costs much more than a `check_in`. Use `previewFee(method, args)` to simulate the real cost; it returns `{ resourceFee, totalFee }`. All state-changing SDK calls simulate via `prepareTransaction` before submitting, so the submitted fee always includes the simulated resource fee. See Stellar's [fees, resource limits, and metering](https://developers.stellar.org/docs/learn/fundamentals/fees-resource-limits-metering) docs.
+
+## Pagination order
+
+`getWillsByOwner` and `getWillsByBeneficiary` always return wills sorted ascending by `will_id` (the SDK sorts client-side because the contract does not guarantee order), so pagination cursors are stable across calls.
+
+## Public vs internal types
+
+Only symbols exported from the package entry point are part of the stable API. Internal types such as Soroban's `xdr.ScVal` are not re-exported; import them from `@stellar/stellar-sdk` if needed.
 
 ## Typed errors
 
@@ -212,6 +527,53 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 | `SoroWillClient` | class | `SoroWillClient` | Main client for reading and writing to a deployed SoroWill contract |
 | `DEFAULT_CONTRACT_IDS` | const | `SoroWillClient` | Maintainer-managed default contract address per network; kept in sync with `deployments/` in the contracts repo |
 
+#### SoroWillClient Operations (Read-Only vs Write)
+
+`SoroWillClient` methods are categorized into read-only (query/builder/lifecycle) operations and write (state-changing) operations:
+
+| Method | Type | Requires Wallet | Description |
+|---|---|---|---|
+| `getWill(willId)` | Read-only | No | Queries full will details from contract state |
+| `getWillsByOwner(owner, options?)` | Read-only | No | Lists wills owned by an account (supports pagination) |
+| `getWillsByBeneficiary(beneficiary, options?)` | Read-only | No | Lists wills naming an account as beneficiary (supports pagination) |
+| `isHealthy(options?)` | Read-only | No | Checks whether the configured RPC endpoint is reachable |
+| `getActiveRpcUrl()` | Read-only | No | Returns the currently active RPC endpoint URL |
+| `getContractId()` | Read-only | No | Returns the configured contract ID |
+| `getNetwork()` | Read-only | No | Returns the configured network |
+| `getNetworkFeeStats(options?)` | Read-only | No | Fetches network inclusion fee statistics |
+| `flushFeeStatsCache()` | Read-only | No | Flushes the in-memory fee stats cache |
+| `previewFee(method, args, options?)` | Read-only | No | Simulates a method to estimate Soroban resource fees |
+| `buildTransaction(method, args, source?)` | Read-only | Yes | Builds an unsigned transaction for custom signing |
+| `buildSep7SigningUri(...)` | Read-only | Yes | Generates a SEP-7 URI for mobile wallet signing |
+| `waitForTransaction(txHash, options?)` | Read-only | No | Polls RPC transaction status until confirmed |
+| `subscribeToEvents(listener, options?)` | Read-only | No | Subscribes to contract events via WebSocket or polling |
+| `reportError(error)` | Read-only | No | Generates a structured error report for diagnostics |
+| `refreshSpec(options?)` | Read-only | No | Clears and re-fetches the contract specification |
+| `destroy()` | Read-only | No | Cleans up subscriptions, queues, and background timers |
+| `createWill(will)` | Write | Yes | Creates a new will and locks initial balance on ledger |
+| `checkIn(willId)` | Write | Yes | Resets will countdown timer on ledger |
+| `emergencyCheckIn(willId, ...)` | Write | Yes | Emergency check-in with guardian signature verification |
+| `triggerWill(willId)` | Write | Yes | Triggers a will when grace period expires |
+| `guardianTrigger(willId)` | Write | Yes | Casts a guardian vote to release will balance |
+| `releaseInheritance(willId)` | Write | Yes | Releases inheritance to beneficiaries |
+| `cancelWill(willId)` | Write | Yes | Cancels will and returns remaining balance to owner |
+| `updateBeneficiaries(willId, ...)` | Write | Yes | Updates beneficiary list and allocations |
+| `topUp(willId, amount)` | Write | Yes | Deposits additional funds into will balance |
+| `batch(operations)` | Write | Yes | Submits contract operations atomically |
+| `submitSignedTransaction(signedTxXdr)` | Write | Yes | Submits a pre-signed transaction to the network |
+
+### Custom signing flow (advanced)
+
+For applications that need custom signing logic (e.g. multi-sig, custom key derivation), the following `SoroWillClient` instance methods support building and submitting transactions step-by-step:
+
+| Method | Description |
+|---|---|
+| `buildTransaction(method, args, sourcePublicKey?)` | Builds an **unsigned, unprepared** transaction for a contract invocation. Must be passed to `prepareTransaction()` (for simulation and fees) before signing. |
+| `prepareTransaction(unsignedTxXdr)` | Simulates an unsigned transaction and attaches the footprint and resource fee estimates required by Soroban. Must be called before signing. |
+| `submitSignedTransaction(signedTxXdr, options?)` | Submits a signed, prepared transaction and waits for it to reach a terminal status. Requires the transaction to have been prepared first (contains footprint and fees). |
+
+**Important:** Signing an unprepared transaction (directly from `buildTransaction()`) will fail. The workflow is: `buildTransaction()` → `prepareTransaction()` → sign → `submitSignedTransaction()`.
+
 ### Wallet helpers (Freighter)
 
 | Export | Kind | Source module | Description |
@@ -224,7 +586,7 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 | `getDefaultWalletAdapter` | function | `wallet` | Returns `freighterAdapter`; exported for testing overrides |
 | `FreighterWalletAdapter` | class | `wallet` | Class form of the Freighter adapter |
 
-### Wallet adapters
+### Wallet adapter exports
 
 | Export | Kind | Source module | Description |
 |---|---|---|---|
@@ -242,6 +604,11 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 | Export | Kind | Source module | Description |
 |---|---|---|---|
 | `ReadCache` | class | `cache` | In-memory read cache with optional TTL and persistence |
+| `MemoryCachePersistenceAdapter` | class | `cache` | Persistence adapter backed by an in-memory map |
+| `LocalStorageCachePersistenceAdapter` | class | `cache` | Persistence adapter backed by `window.localStorage` |
+| `IndexedDbCachePersistenceAdapter` | class | `cache` | Persistence adapter backed by IndexedDB |
+| `createReadCacheKey` | function | `cache` | Builds a stable cache key from a method name and its arguments |
+| `escapeKeyComponent` | function | `cache` | Escapes special characters and separators in component IDs for collision-free cache keys |
 
 ### Hooks
 
@@ -250,6 +617,43 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 | `HookManager` | class | `hooks` | Registers and runs `beforeInvoke` / `afterInvoke` lifecycle hooks |
 
 ### Multisig
+
+Wills can be owned by a Stellar multi-signature account. The built-in wallet adapters sign with a single key, so when the owner account's thresholds require more than one signer, collect signatures out-of-band and submit the fully signed envelope:
+
+```ts
+import {
+  MultisigCollector,
+  buildMultisigTransactionXdr,
+  signWithSecretKey,
+} from '@sorowill/sdk';
+
+// 1. Build the unsigned transaction with the multi-sig account as source.
+const txXdr = await buildMultisigTransactionXdr({
+  rpcUrl,
+  networkPassphrase,
+  contractAddress,
+  method: 'check_in',
+  args: { will_id: 1n },
+  sourceAccount: multisigAccountPublicKey,
+});
+
+// 2. Collect a signature from each co-signer (wallet, hardware device, or script).
+const collector = new MultisigCollector({ transactionXdr: txXdr, networkPassphrase, threshold: 2 });
+collector.addSignature(signerA, signWithSecretKey(txXdr, signerASecret, networkPassphrase));
+collector.addSignature(signerB, signatureFromSignerB);
+
+// 3. Once the threshold is met, submit the signed envelope.
+if (collector.isReady) {
+  await client.submitSignedTransaction(collector.build().toXDR());
+}
+```
+
+Notes:
+
+- Every co-signer must sign the **same** transaction XDR; signing a rebuilt transaction (different sequence number or fee) produces signatures that will not verify.
+- Set `threshold` to the account's threshold for the operation (medium threshold for contract invocations), not the number of signers.
+- Collect signatures before the transaction's time bound expires; otherwise rebuild and re-collect.
+- `signWithSecretKey` is for scripts and testing only — never handle raw secret keys in a browser.
 
 | Export | Kind | Source module | Description |
 |---|---|---|---|
@@ -279,6 +683,7 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 |---|---|---|---|
 | `formatUSDC` | function | `utils` | Formats stroops as a human-readable decimal string, e.g. `"1,234.50"` |
 | `toStroops` | function | `utils` | Parses a decimal USDC string into base units as a `bigint` |
+| `deepFreezeObject` | function | `utils` | Recursively `Object.freeze`s a value and its nested objects so returned records cannot be mutated |
 | `getTimeUntilCheckin` | function | `utils` | Seconds until the next check-in deadline (negative if overdue) |
 | `isCheckinDue` | function | `utils` | Whether the check-in deadline has already passed |
 | `calculateShares` | function | `utils` | Splits a balance across beneficiaries, mirroring on-chain rounding |
@@ -296,6 +701,9 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 | Export | Kind | Source module | Description |
 |---|---|---|---|
 | `RequestQueue` | class | `requestQueue` | FIFO queue with concurrency and rate-limit controls used internally by the client |
+| `InFlightTracker` | class | `inFlightTracker` | Deduplicates concurrent identical in-flight operations; can be shared across `SoroWillClient` instances targeting the same contract to prevent duplicate RPC calls (#503) |
+
+**Ordering guarantees.** State-changing calls (`createWill`, `checkIn`, `batch`, and other signed submissions) made on the same client are serialized per account: each one loads the sequence number, signs, submits, and waits for a terminal status — including any RPC retries and fee-bump resubmission — before the next begins. A retried operation therefore can never land after an operation issued later. Read-only RPC calls go through `RequestQueue` concurrently and carry no ordering guarantee across retries. Multiple `SoroWillClient` instances (or other apps) signing for the same account are not coordinated with each other; use a single client per account.
 
 ### Events
 
@@ -323,9 +731,20 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 | `TooManyBeneficiariesError` | class | `errors` | Exceeds the maximum number of beneficiaries |
 | `RequestTimeoutError` | class | `errors` | An RPC request exceeded its configured timeout |
 | `WalletNetworkMismatchError` | class | `errors` | The wallet's active network does not match the client's configured network |
+| `BatchNetworkMismatchError` | class | `errors` | The operations in a `batch` target different networks, or a network other than the client's |
 | `FreighterInstallCheckError` | class | `errors` | An unexpected error occurred while checking whether Freighter is installed |
 | `SoroWillRestoreRequiredError` | class | `errors` | The contract entry needs a ledger restore before it can be invoked |
+| `InvalidPaginationOptionsError` | class | `errors` | The supplied pagination options are invalid |
+| `InvalidDayCountError` | class | `errors` | The supplied day count is invalid |
+| `InvalidGuardianSignatureError` | class | `errors` | The supplied guardian signature is empty or malformed |
 | `mapContractError` | function | `errors` | Maps a raw Soroban error into the appropriate typed subclass |
+
+### RPC
+
+| Export | Kind | Source module | Description |
+|---|---|---|---|
+| `RpcEndpointPool` | class | `rpc` | Fails over between multiple configured RPC endpoints on retryable connection errors |
+| `isRetryableRpcConnectionError` | function | `rpc` | Determines whether an error from an RPC call is a retryable connection error |
 
 ### Types
 
@@ -368,7 +787,7 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 | `HookRegistry` | interface | `hooks` | `on`/`off` registration shape for hooks |
 | `CollectedSignature` | interface | `multisig` | A partial signature collected by `MultisigCollector` |
 | `MultisigCollectorOptions` | interface | `multisig` | Options for constructing a `MultisigCollector` |
-| `FeeBumpOptions` | interface | `feeBump` | Options for `buildFeeBumpXdr` |
+| `FeeBumpOptions` | interface | `feeBump` | Options for `buildFeeBumpXdr` (`fee` defaults to the inner transaction fee) |
 | `SubmitFeeBumpOptions` | interface | `feeBump` | Options for `submitFeeBump` |
 | `BuildSep7TxUriOptions` | interface | `sep7` | Options for `buildSep7TxUri` |
 | `Sep7CallbackResult` | interface | `sep7` | Parsed result of a SEP-7 callback URL |
@@ -417,7 +836,7 @@ globalThis.fetch = fetch;
 
 Popular polyfill packages: [`node-fetch`](https://github.com/node-fetch/node-fetch) (v3+, ESM), [`cross-fetch`](https://github.com/lquixada/cross-fetch) (CJS and ESM).
 
-> **Note:** Node.js 18+ ships with a built-in global `fetch` (unflagged in 21+). If your `engines` field targets `>=18`, no polyfill is needed.
+> **Note:** The SDK currently targets Node.js 22+; this matches the active CI and the current `vitest`/`jsdom` runtime requirements, so no fetch polyfill is needed.
 
 ## Scripts, automation, and testing (KeypairSigner)
 
@@ -477,28 +896,75 @@ console.log('Created will', willId);
 
 ```ts
 interface WalletAdapter {
+  /**
+   * Reports whether the wallet is currently connected.
+   * Should return true only after a successful connect() call.
+   */
+  isConnected(): Promise<boolean>;
+
+  /**
+   * Initiates wallet connection and returns the connected account's details.
+   * Should be called once at app startup or when the user selects the wallet.
+   */
+  connect(): Promise<WalletConnection>;
+
+  /**
+   * Reconnects to a previously connected wallet without user interaction.
+   * Used for restoring state across page reloads or app restarts.
+   */
+  reconnect(): Promise<WalletConnection>;
+
+  /**
+   * Disconnects the wallet and clears all session state.
+   */
+  disconnect(): Promise<void>;
+
+  /**
+   * Returns the public key (Stellar address) of the connected account.
+   * Throws if called before connect() or after disconnect().
+   */
   getPublicKey(): Promise<string>;
-  signTransaction(transactionXdr: string, opts: { networkPassphrase: string }): Promise<string>;
-  // Optional: lets the client cross-check the wallet's active network (see below).
+
+  /**
+   * Signs a transaction with the connected account.
+   * The transaction XDR is modified in-place with the account's signature.
+   * Typically displays a user confirmation prompt (e.g., from a browser extension).
+   */
+  signTransaction(transactionXdr: string, opts: { networkPassphrase: string; timeoutMs?: number }): Promise<string>;
+
+  /**
+   * Optional: Reports the network this wallet is currently set to.
+   * If implemented, the client can cross-check the wallet's active network
+   * against the client's configured network and throw WalletNetworkMismatchError
+   * before building a transaction (see below).
+   */
   getNetwork?(): Promise<{ network: string; networkPassphrase: string }>;
+}
+
+interface WalletConnection {
+  publicKey: string;
+  network: string;
+  networkPassphrase: string;
 }
 ```
 
 If no `wallet` is passed, the client defaults to `freighterAdapter`, so existing code keeps working unchanged. To use [Albedo](https://albedo.link) instead, pass the bundled adapter:
 
 ```ts
+import { Networks } from '@stellar/stellar-sdk';
 import { SoroWillClient, createAlbedoAdapter } from '@sorowill/sdk';
 
 const client = new SoroWillClient({
   network: 'testnet',
   contractId: 'C...',
-  wallet: createAlbedoAdapter(),
+  // Defaults to the public network when no passphrase is given.
+  wallet: createAlbedoAdapter({ networkPassphrase: Networks.TESTNET }),
 });
 ```
 
-Supporting another wallet (xBull, Rabet, Lobstr, …) is just a matter of implementing the two `WalletAdapter` methods and passing your object as `wallet`.
+Supporting another wallet (xBull, Rabet, Lobstr, …) requires implementing all six `WalletAdapter` methods and passing your object as the `wallet` option.
 
-## Wallet adapters
+## Using wallet adapters
 
 All adapters implement `WalletAdapter`, whose `connect`, `disconnect`,
 `isConnected`, `getPublicKey`, and `signTransaction` methods make it possible
@@ -564,6 +1030,10 @@ Read methods are cached in memory by default. You can disable caching with `read
 
 If you already have a contract event stream, pass it as `eventSource` and cached will reads will be invalidated automatically when matching will events arrive.
 
+### `getWill` caching and expected call frequency
+
+`client.getWill(willId)` is cached per will id (default TTL: 60 seconds), so it is safe to call repeatedly — from UI renders, polling intervals, or event handlers. Each distinct `willId` performs at most one RPC read per TTL window; later calls within the TTL are served from the cache. Configure the TTL with `readCache: { ttlMs: number }`, force a fresh read with `readCache: false`, or invalidate a specific will's cache entries with `client`'s underlying `readCache.invalidateByWillId(willId)` / an `eventSource`.
+
 ## Architecture
 
 ### Lazy spec-fetch-and-cache
@@ -595,12 +1065,25 @@ These tradeoffs and their planned mitigations are tracked in the issue tracker (
 ```bash
 git clone https://github.com/SoroWill/sorowill-sdk.git
 cd sorowill-sdk
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run build
 ```
 
+### Dependency lock file
+
+`package-lock.json` is committed and is the source of truth for every direct and transitive dependency version. CI installs with `npm ci` and fails if the lock file is out of sync with `package.json`.
+
+- Use `npm ci` for a clean, reproducible install.
+- When you add, remove, or upgrade a dependency, run `npm install` and commit the updated `package-lock.json` together with `package.json`.
+- Do not use yarn or pnpm in this repo, and do not delete the lock file to "fix" install errors.
+
 ## Contributing via Drips Wave
 
 This repo participates in the **Stellar Wave Program** on [Drips](https://drips.network/wave). Maintainer-tagged issues carry Point values, and contributors who resolve them during an active Wave earn a proportional share of that Wave's reward pool. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the contribution workflow, and <https://drips.network/wave> for how Wave itself works.
+
+## Handsoff notes
+
+<!-- handsoff-issue-416 -->
+- #416: getNetworkFeeStats calls RPC.getFeeStats() once and caches the result indefinitely, so fee estimates become stale across multiple calls in a long-running app
