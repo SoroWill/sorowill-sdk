@@ -50,3 +50,73 @@ describe('SoroWillClient strategy pattern', () => {
     expect(client.getStrategy()).toBe(strategyA);
   });
 });
+
+/**
+ * SDK middleware support (#979)
+ *
+ * Verifies that registered middleware executes in order around SDK
+ * operations, can handle requests and responses, and that errors
+ * propagate through the chain without being swallowed.
+ */
+describe('SoroWillClient middleware support', () => {
+  it('executes middleware in registration order', async () => {
+    const order: string[] = [];
+    const client = new SoroWillClient();
+
+    client.use(async (ctx, next) => {
+      order.push('first:before');
+      const result = await next(ctx);
+      order.push('first:after');
+      return result;
+    });
+    client.use(async (ctx, next) => {
+      order.push('second:before');
+      const result = await next(ctx);
+      order.push('second:after');
+      return result;
+    });
+
+    await client.runMiddleware({ request: { method: 'GET', path: '/ping' } });
+
+    expect(order).toEqual([
+      'first:before',
+      'second:before',
+      'second:after',
+      'first:after',
+    ]);
+  });
+
+  it('supports request and response handling hooks', async () => {
+    const client = new SoroWillClient();
+
+    client.use(async (ctx, next) => {
+      ctx.request.headers = { ...(ctx.request.headers ?? {}), 'x-trace': 'abc' };
+      const response = await next(ctx);
+      return { ...response, headers: { ...(response.headers ?? {}), 'x-handled': 'true' } };
+    });
+
+    const response = await client.runMiddleware({
+      request: { method: 'POST', path: '/will', body: { amount: 10 } },
+    });
+
+    expect(response.headers?.['x-handled']).toBe('true');
+  });
+
+  it('propagates errors thrown by middleware', async () => {
+    const client = new SoroWillClient();
+    const seen: string[] = [];
+
+    client.use(async (ctx, next) => {
+      seen.push('outer');
+      return next(ctx);
+    });
+    client.use(async () => {
+      throw new Error('middleware boom');
+    });
+
+    await expect(
+      client.runMiddleware({ request: { method: 'GET', path: '/fail' } }),
+    ).rejects.toThrow('middleware boom');
+    expect(seen).toEqual(['outer']);
+  });
+});
