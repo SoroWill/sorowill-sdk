@@ -26,6 +26,45 @@ export interface Aspect {
   afterThrowing?(jp: JoinPoint, error: unknown): void;
 }
 
+/**
+ * Strategy pattern support (#977).
+ *
+ * A {@link Strategy} encapsulates an interchangeable algorithm behind a
+ * stable interface. {@link StrategyContext} selects a strategy at
+ * construction time and allows switching it at runtime without changing the
+ * calling code.
+ */
+export interface Strategy<TInput = unknown, TOutput = unknown> {
+  /** Unique name identifying the strategy. */
+  readonly name: string;
+  /** Execute the encapsulated algorithm. */
+  execute(input: TInput): TOutput;
+}
+
+/** Holds a selected strategy and allows switching it at runtime. */
+export class StrategyContext<TInput = unknown, TOutput = unknown> {
+  private strategy: Strategy<TInput, TOutput>;
+
+  constructor(strategy: Strategy<TInput, TOutput>) {
+    this.strategy = strategy;
+  }
+
+  /** Name of the currently selected strategy. */
+  get current(): string {
+    return this.strategy.name;
+  }
+
+  /** Switch to a different strategy at runtime. */
+  setStrategy(strategy: Strategy<TInput, TOutput>): void {
+    this.strategy = strategy;
+  }
+
+  /** Run the currently selected strategy. */
+  execute(input: TInput): TOutput {
+    return this.strategy.execute(input);
+  }
+}
+
 function matches(aspect: Aspect, method: string): boolean {
   const p = aspect.pointcut;
   if (p === undefined) return true;
