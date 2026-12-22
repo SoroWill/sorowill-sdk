@@ -340,6 +340,221 @@ export {
   NotGuardianError,
   GuardianValidationError,
   InvalidCursorError,
-  N
+  NotOwnerError,
+  NotSameOwnerError,
+  OwnerCannotBeGuardianError,
+  RequestTimeoutError,
+  RequestQueueOverflowError,
+  ReadOnlyModeError,
+  WalletSessionExpiredError,
+  WalletCancelledError,
+  isUserCancellationError,
+  HookReturnValueError,
+  InvalidWillStateTransitionError,
+  SameWillIdError,
+  SignTransactionTimeoutError,
+  SimulationError,
+  SoroWillConfigError,
+  SoroWillError,
+  SoroWillInvalidAmountError,
+  SoroWillRestoreRequiredError,
+  TooManyBeneficiariesError,
+  TooManyGuardiansError,
+  TooManyIdsError,
+  TooManyWillsError,
+  TransactionNetworkMismatchError,
+  TransactionNotFoundError,
+  TransactionSubmissionError,
+  WalletConnectChainIdMismatchError,
+  WalletNetworkMismatchError,
+  CheckInDuringGracePeriodError,
+  GracePeriodExceedsCheckinPeriodError,
+  WebSocketNotConfiguredError,
+  SseNotConfiguredError,
+  WillContractError,
+  WillNotActiveError,
+  WillNotBothActiveError,
+  WillNotConfirmedError,
+  WillNotFoundError,
+  WillNotReleasedError,
+  WillNotSettledError,
+  WillNotTriggeredError,
+  ZeroAmountError,
+  ErrorCode,
+  mapContractError,
+  sanitizeRpcError,
+  formatUserFriendlyError,
+  registerContractError,
+  registerContractErrors,
+  setContractErrorMap,
+  getContractErrorMap,
+  UnsupportedBatchSizeError,
+  UnknownContractErrorCodeError,
+} from './errors';
+export type { ContractErrorFactory, InvalidStellarAddressReason, UserFriendlyErrorInfo } from './errors';
 
-/* … truncated 5252 chars — edit only what you need near the top … */
+export {
+  DEFAULT_MAX_QUEUE_SIZE,
+  RequestQueue,
+  RequestPriority,
+  DEFAULT_PRIORITIES,
+  getSharedRequestQueue,
+  releaseSharedRequestQueue,
+  computeBackoffDelay,
+  classifyRpcError,
+  isRateLimitError,
+  MAX_BACKOFF_MS,
+  DEFAULT_JITTER_RANGE,
+  ErrorTransience,
+} from './requestQueue';
+export type {
+  BackoffJitterRange,
+  RequestQueueMetrics,
+  RequestQueueOptions,
+} from './requestQueue';
+
+export { MetricsCollector, MetricsReporter } from './metrics';
+export type {
+  AggregatedMetrics,
+  AnalyticsSnapshot,
+  MetricsReporterOptions,
+  OperationCounters,
+  OperationMetrics,
+} from './metrics';
+
+export { DebugLogger, DEFAULT_REDACTED_KEYS, REDACTED } from './debugLogger';
+export type { DebugLoggerOptions } from './debugLogger';
+
+export {
+  ServiceLocator,
+  ServiceNotRegisteredError,
+} from './serviceLocator';
+export type {
+  ServiceFactory,
+  ServiceKey,
+} from './serviceLocator';
+
+export { buildSep7TxUri, parseSep7Callback } from './sep7';
+export { SEP7_MAX_ENVELOPE_BYTES, SEP7_MAX_URI_LENGTH } from './sep7';
+export type { BuildSep7TxUriOptions, Sep7CallbackResult } from './sep7';
+
+export {
+  HanaWalletAdapter,
+  HotWalletAdapter,
+  LedgerWalletAdapter,
+  LobstrWalletAdapter,
+} from './adapters';
+export type {
+  InjectedWalletProvider,
+  LedgerStellarApp,
+  LedgerTransport,
+  LedgerWalletAdapterOptions,
+  LobstrSessionClient,
+  LobstrWalletAdapterOptions,
+  SignTransactionOptions,
+} from './adapters';
+
+export {
+  MAX_BENEFICIARIES,
+  MAX_GUARDIANS,
+  PERCENTAGE_SUM_EPSILON,
+  assertValidStellarAddress,
+  calculateShares,
+  deepFreezeObject,
+  formatDeadline,
+  formatTokenAmount,
+  formatUSDC,
+  generateDeterministicTransactionId,
+  deriveTransactionId,
+  getNextActionableState,
+  getStellarAddressError,
+  getTimeUntilCheckin,
+  hasDuplicateBeneficiaries,
+  isBeneficiary,
+  isCheckinDue,
+  isGuardian,
+  isValidStellarAddress,
+  toStroops,
+  validateBeneficiaries,
+  describeInvalidBeneficiaryAddress,
+  assertValidBeneficiaryAddresses,
+  validateGuardians,
+  validateGuardianSignature,
+} from './utils';
+export type { DeterministicTransactionIdInput, NextActionableState } from './utils';
+
+export {
+  isBeneficiaryWhitelisted,
+  validateBeneficiariesAgainstWhitelist,
+  validateBeneficiaryWhitelist,
+} from './validation';
+export type { BeneficiaryWhitelistOptions } from './validation';
+
+export {
+  DistributionAllocationError,
+  InvalidDistributionConditionError,
+  evaluateDistributionCondition,
+  planConditionalDistribution,
+} from './conditionalDistribution';
+export type {
+  AndCondition,
+  BalanceAtLeastCondition,
+  ComparisonCondition,
+  ComparisonOperator,
+  ConditionContext,
+  ConditionalDistributionAllocation,
+  ConditionalDistributionOptions,
+  ConditionalDistributionPlan,
+  ConditionalDistributionRule,
+  DistributionCondition,
+  NotCondition,
+  OrCondition,
+  TimeAfterCondition,
+  TimeBeforeCondition,
+  WillStatusCondition,
+} from './conditionalDistribution';
+
+export {
+  DEFAULT_NETWORK,
+  getDefaultContractId,
+  resolveSoroWillConfig,
+} from './config';
+export type { SoroWillConfig, SoroWillConfigInput } from './config';
+
+export {
+  isBatchOperationResult,
+  isBatchResult,
+  isBeneficiaryRecord,
+  isCreateWillParams,
+  isPaginatedWillsResult,
+  isSoroWillEvent,
+  isTransaction,
+  isUpdateBeneficiariesParams,
+  isWill,
+  isWillStatus,
+} from './typeGuards';
+export type { RpcTransaction } from './typeGuards';
+
+export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
+
+export { weaveAspects } from './aspects';
+export type { Aspect, JoinPoint } from './aspects';
+
+export {
+  DecoratorChain,
+  chain as chainDecorators,
+  component as createComponent,
+  composeDecorators,
+  decorate as decorateComponent,
+  withResultMapper,
+  withRetryDecorator,
+  withTimeoutDecorator,
+} from './decoratorPattern';
+export type { Component as DecoratedComponent, ComponentDecorator } from './decoratorPattern';
+
+export { ObjectPool, PoolClosedError } from './objectPool';
+export type { ObjectPoolOptions, PoolStats } from './objectPool';
+
+export { Sampler, SamplingStrategy, SamplingError } from './sampling';
+export type { SamplerOptions, Sample, SampleStatistics } from './sampling';
+export { computeRequiredSampleSize, computeProportionConfidenceInterval } from './sampling';
