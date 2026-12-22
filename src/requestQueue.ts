@@ -98,6 +98,14 @@ export interface RequestQueueOptions {
    * a `RangeError`.
    */
   priorities?: readonly number[];
+  /**
+   * Fairness guard against priority starvation (#950). When greater than 0,
+   * every N-th dispatch serves the oldest queued request regardless of its
+   * priority, so low-priority requests are guaranteed to make progress even
+   * under a steady stream of higher-priority work. Defaults to 0 (strict
+   * priority ordering).
+   */
+  fairnessEvery?: number;
 }
 
 /** Snapshot of {@link RequestQueue} depth and active execution metrics. */
@@ -401,6 +409,9 @@ class QueueCore {
   readonly onQueueDepthWarning: ((depth: number, maxQueueSize: number) => void) | undefined;
   readonly defaultPriority: RequestPriority;
   readonly priorities: readonly number[];
+  readonly fairnessEvery: number;
+  /** Number of dispatch decisions made; drives the fairness cadence (#950). */
+  dispatchCount = 0;
   readonly pending: Array<PendingRequest<unknown>> = [];
   readonly starts: number[] = [];
   /** Most recent completed request traces, oldest first. */
@@ -424,6 +435,7 @@ class QueueCore {
     onQueueDepthWarning?: (depth: number, maxQueueSize: number) => void,
     defaultPriority: RequestPriority = RequestPriority.Normal,
     priorities: readonly number[] = DEFAULT_PRIORITIES,
+    fairnessEvery = 0,
   ) {
     this.maxConcurrent = maxConcurrent;
     this.requestsPerSecond = requestsPerSecond;
@@ -438,6 +450,7 @@ class QueueCore {
     this.onQueueDepthWarning = onQueueDepthWarning;
     this.defaultPriority = defaultPriority;
     this.priorities = priorities;
+    this.fairnessEvery = fairnessEvery;
   }
 }
 
@@ -507,6 +520,10 @@ export class RequestQueue {
     const onQueueDepthWarning = options.onQueueDepthWarning;
     const defaultPriority = options.defaultPriority ?? RequestPriority.Normal;
     const priorities = options.priorities ?? DEFAULT_PRIORITIES;
+    const fairnessEvery = options.fairnessEvery ?? 0;
+    if (!Number.isInteger(fairnessEvery) || fairnessEvery < 0) {
+      throw new RangeError(`fairnessEvery must be a non-negative integer, received ${options.fairnessEvery}`);
+    }
     if (options.priorities !== undefined) {
       if (!Array.isArray(options.priorities) || options.priorities.length === 0) {
         throw new RangeError('priorities must be a non-empty array of numbers');
@@ -540,6 +557,7 @@ export class RequestQueue {
           onQueueDepthWarning,
           defaultPriority,
           priorities,
+          fairnessEvery,
         );
         sharedCores.set(this.account, core);
       }
@@ -560,6 +578,7 @@ export class RequestQueue {
         onQueueDepthWarning,
         defaultPriority,
         priorities,
+        fairnessEvery,
       );
     }
   }
@@ -816,7 +835,23 @@ export class RequestQueue {
    */
   private dequeue(): PendingRequest<unknown> | undefined {
     const pending = this.core.pending;
+    if (pending.length === 0) return undefined;
+    this.core.dispatchCount++;
+    const fairnessDue =
+      this.core.fairnessEvery > 0 && this.core.dispatchCount % this.core.fairnessEvery === 0;
     let selectedIndex = -1;
+    if (fairnessDue) {
+      // Fairness turn (#950): serve the oldest waiting request, whatever its priority.
+      let oldestAt = Infinity;
+      for (let i = 0; i < pending.length; i++) {
+        const candidate = pending[i]!;
+        if (candidate.enqueuedAt < oldestAt) {
+          selectedIndex = i;
+          oldestAt = candidate.enqueuedAt;
+        }
+      }
+      return pending.splice(selectedIndex, 1)[0];
+    }
     let selectedPriority = -Infinity;
     for (let i = 0; i < pending.length; i++) {
       const candidate = pending[i]!;
