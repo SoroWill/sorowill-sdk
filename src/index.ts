@@ -526,3 +526,6 @@ export type { Component as DecoratedComponent, ComponentDecorator } from './deco
 
 export { ObjectPool, PoolClosedError } from './objectPool';
 export type { ObjectPoolOptions, PoolStats } from './objectPool';
+
+export { TimeLockScheduler, TimeLockCancelledError, DuplicateTimeLockError, InvalidTimeLockScheduleError, MAX_TIMER_DELAY_MS } from './timeLock';
+export type { ScheduledTimeLock, TimeLockInfo, TimeLockScheduleOptions, TimeLockSchedulerOptions, TimeLockStatus } from './timeLock';
