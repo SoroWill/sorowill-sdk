@@ -84,7 +84,16 @@ export type {
 export { ReadCache } from './cache';
 export type { ReadCacheOptions } from './cache';
 
-export { unsubscribeFromWillEvents } from './events';
+export {
+  EventBus,
+  EventEmitter,
+  EventObserver,
+  Observer,
+  WillEventObserver,
+  WillEventBus,
+  WillEventEmitter,
+  unsubscribeFromWillEvents,
+} from './events';
 export type {
   WillEvent,
   WillEventListener,

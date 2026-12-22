@@ -357,6 +357,8 @@ Every top-level export from `@sorowill/sdk` is listed below. When adding a new p
 | `WillEventListener` | type | `events` | Callback type for `WillEventSource.subscribe` |
 | `WillEventSource` | interface | `events` | Source of will events used to invalidate the read cache |
 | `WillEventSubscription` | interface | `events` | Subscription handle returned by `WillEventSource.subscribe` |
+| `Observer<TEvent>` | class | `events` | Reusable publish/subscribe observer implementation |
+| `WillEventObserver` | class | `events` | Concrete observer implementing `WillEventSource` |
 | `ReadCacheOptions` | interface | `cache` | Configuration for `ReadCache` |
 | `RequestQueueOptions` | interface | `requestQueue` | Configuration for `RequestQueue` |
 | `AfterInvokeContext` | interface | `hooks` | Context passed to `afterInvoke` hooks |
