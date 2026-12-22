@@ -526,3 +526,30 @@ export type { Component as DecoratedComponent, ComponentDecorator } from './deco
 
 export { ObjectPool, PoolClosedError } from './objectPool';
 export type { ObjectPoolOptions, PoolStats } from './objectPool';
+
+export {
+  kMeans,
+  clusterMetrics,
+  normalizeFeatures,
+  applyNormalization,
+  elbowCurve,
+  ClusteringError,
+} from './clustering';
+export type {
+  Cluster,
+  ClusterItem,
+  ClusterMetrics,
+  ClusteringSummary,
+  KMeansOptions,
+  KMeansResult,
+} from './clustering';
+
+export {
+  barChart,
+  lineChart,
+  pieChart,
+  clusterScatterPlot,
+  attachChartHandlers,
+  escapeXml,
+} from './visualization';
+export type { ChartOptions, ClusterPoint, DataPoint } from './visualization';
