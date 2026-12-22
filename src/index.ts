@@ -535,3 +535,6 @@ export type { RateLimitRule, RateLimitResult, RateLimitCounter, SdkRateLimiterOp
 
 export { QuotaManager, QuotaExceededError, InvalidQuotaError } from './quota';
 export type { QuotaDefinition, QuotaUsage, QuotaManagerOptions } from './quota';
+
+export { SdkThrottle, ThrottleBackpressureError, InvalidThrottleOptionError } from './throttle';
+export type { SdkThrottleOptions, ThrottleStats } from './throttle';
