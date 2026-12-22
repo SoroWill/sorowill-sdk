@@ -232,6 +232,7 @@ console.log(will.status, will.balance, will.beneficiaries);
 - [Atomicity](./docs/ATOMICITY.md): transaction atomicity guarantees and Soroban's one-operation limit
 - [Durability](./docs/DURABILITY.md): retries, caching, polling, and surviving transient failures
 - [Isolation](./docs/ISOLATION.md): client, network, signer, and event-subscription isolation
+- [Versioning strategy](./docs/VERSIONING.md): semver policy, release process, and compatibility guarantees
 
 ## API Reference
 
