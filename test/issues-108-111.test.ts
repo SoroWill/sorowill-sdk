@@ -19,10 +19,10 @@ const stubSpec = {
   funcArgsToScVals: () => [] as xdr.ScVal[],
   funcResToNative: (_method: string, _value: xdr.ScVal) => ({
     id: 1n,
-    owner: 'GOWNER',
-    token: 'CTOKEN',
+    owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+    token: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
     balance: 1_000_000n,
-    beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+    beneficiaries: [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }],
     checkin_period_days: 90n,
     grace_period_days: 7n,
     last_checkin: 1_700_000_000n,
@@ -46,6 +46,7 @@ vi.mock('@stellar/stellar-sdk', async () => {
 
 vi.mock('../src/wallet', () => ({
   getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
   signTransaction: vi.fn(async (tx: string) => tx),
   getDefaultWalletAdapter: vi.fn(() => ({
     isConnected: async () => true,
@@ -55,6 +56,7 @@ vi.mock('../src/wallet', () => ({
     getPublicKey: async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
     signTransaction: async (tx: string) => tx,
   })),
+  assertWalletSessionActive: vi.fn(async () => {}),
 }));
 
 import { SoroWillClient } from '../src/SoroWillClient';

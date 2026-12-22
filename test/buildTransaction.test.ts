@@ -21,15 +21,18 @@ function makeRealSignedXdr(): string {
 
 vi.mock('../src/wallet', () => ({
   getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
   signTransaction: vi.fn(async (transactionXdr: string) => transactionXdr),
   getDefaultWalletAdapter: vi.fn(() => ({
     getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
     signTransaction: vi.fn(async (transactionXdr: string) => transactionXdr),
     isConnected: vi.fn(async () => true),
     connect: vi.fn(),
     reconnect: vi.fn(),
     disconnect: vi.fn(),
   })),
+  assertWalletSessionActive: vi.fn(async () => {}),
 }));
 
 import { SoroWillClient } from '../src/SoroWillClient';

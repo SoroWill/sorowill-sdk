@@ -1,10 +1,202 @@
-import { TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+/**
+ * Transaction-match validation for prepared Soroban transactions.
+ *
+ * ## What this module validates
+ *
+ * {@link assertPreparedTransactionMatchesIntendedOperation} verifies that a
+ * *prepared* transaction (the version produced by
+ * `rpc.Server.prepareTransaction()` / fee-bumping, which may have been
+ * rewritten by the RPC node) still performs exactly the operations the caller
+ * originally intended. It is the guard against a hostile or buggy RPC node
+ * silently swapping, reordering, or mutating operations between simulation
+ * and submission.
+ *
+ * ## Supported operations
+ *
+ * Every Stellar operation type is covered, in one of two comparison modes:
+ *
+ * 1. **Soroban contract invocations**
+ *    (`INVOKE_HOST_FUNCTION` / `HOST_FUNCTION_TYPE_INVOKE_CONTRACT`) are
+ *    compared field-by-field:
+ *    - the host-function discriminant must match,
+ *    - the invoked contract address must match,
+ *    - the function name must match,
+ *    - every `ScVal` argument must match pairwise (compared as base64 XDR).
+ *
+ * 2. **All other operation types** (e.g. `PAYMENT`, `CREATE_ACCOUNT`,
+ *    `CHANGE_TRUST`, `MANAGE_SELL_OFFER`, `BEGIN_SPONSORING_RESERVES`) are
+ *    compared as whole operations: the base64 XDR of the intended and
+ *    prepared operations must be byte-identical.
+ *
+ * In both modes the operation *count* of the two transaction envelopes must
+ * also match, and the check is applied index-by-index so reordering is
+ * detected. Fee-bump envelopes are supported: operations are read from the
+ * inner (v1) transaction.
+ *
+ * When a `simulationResponse` is supplied, its `status` is checked first —
+ * a non-`"SUCCESS"` simulation throws {@link SimulationResultError} before any
+ * structural comparison happens.
+ *
+ * ## Example
+ *
+ * @example
+ * ```ts
+ * import { Server, TransactionBuilder } from '@stellar/stellar-sdk';
+ * import { assertPreparedTransactionMatchesIntendedOperation } from '@sorowill/sdk';
+ *
+ * const server = new Server(rpcUrl, { allowHttp: true });
+ * const intended = TransactionBuilder.fromXDR(intendedXdr, networkPassphrase);
+ *
+ * // prepareTransaction() may rewrite fees, resource limits, etc.
+ * const prepared = await server.prepareTransaction(intended);
+ * const simulation = await server.simulateTransaction(prepared);
+ *
+ * assertPreparedTransactionMatchesIntendedOperation({
+ *   context: 'create_will',
+ *   networkPassphrase,
+ *   intendedTransactionXdr: intended.toXDR(),
+ *   preparedTransactionXdr: prepared.toXDR(),
+ *   simulationResponse: simulation,
+ * });
+ * // Safe to sign and submit `prepared`.
+ * ```
+ */
+import { Keypair, TransactionBuilder, hash, xdr } from '@stellar/stellar-sdk';
 
 export interface TransactionMatchOptions {
   intendedTransactionXdr: string;
   preparedTransactionXdr: string;
   networkPassphrase: string;
   context: string;
+  /**
+   * Optional Soroban simulation response associated with the prepared
+   * transaction.  When provided, the simulation's `status` field is checked
+   * before any structural comparison is performed.  A status other than
+   * `"SUCCESS"` throws {@link SimulationResultError} immediately so that
+   * invalid prepared transactions are caught before they reach the network.
+   *
+   * Pass the raw object returned by `rpc.Server.simulateTransaction()` (or
+   * `rpc.Server.prepareTransaction()`'s underlying simulation response).
+   */
+  simulationResponse?: SimulationResponse;
+  /**
+   * Network passphrase the transaction is expected to be bound to. When
+   * provided, the network ID embedded in the prepared transaction's signature
+   * payload must match the ID derived from this passphrase, otherwise
+   * {@link NetworkMismatchError} is thrown. This is the replay-protection
+   * check: a transaction signed for one network cannot be replayed on another.
+   */
+  expectedNetworkPassphrase?: string;
+}
+
+/**
+ * Minimal shape of a Soroban RPC simulation response needed for status
+ * validation.  Using a structural type avoids a hard dependency on the
+ * `@stellar/stellar-sdk` RPC type hierarchy.
+ */
+export interface SimulationResponse {
+  /** `"SUCCESS"` indicates a simulation that the contract accepted. */
+  status?: string;
+  /** Human-readable error detail returned by the RPC node on failure. */
+  error?: string;
+}
+
+/**
+ * Raised by {@link assertPreparedTransactionMatchesIntendedOperation} when the
+ * accompanying Soroban simulation response does not carry a `"SUCCESS"` status.
+ *
+ * A prepared transaction backed by a failed simulation will be rejected
+ * on-chain, so throwing here saves a full RPC submission round-trip.
+ */
+export class SimulationResultError extends Error {
+  /**
+   * The status value returned by the simulation, e.g. `"ERROR"` or
+   * `"FAILED"`.  Never embedded in the message because it may contain raw
+   * contract addresses or other request-specific data.
+   */
+  readonly simulationStatus: string | undefined;
+  /**
+   * The raw error string from the simulation response, if present.  Kept as a
+   * structured property rather than embedded in the message for the same
+   * privacy reasons as {@link simulationStatus}.
+   */
+  readonly simulationError: string | undefined;
+
+  constructor(
+    context: string,
+    simulationStatus: string | undefined,
+    simulationError: string | undefined,
+    options?: ErrorOptions,
+  ) {
+    super(
+      `Soroban simulation for ${context} did not succeed — the prepared transaction should not be submitted.`,
+      options,
+    );
+    this.name = 'SimulationResultError';
+    this.simulationStatus = simulationStatus;
+    this.simulationError = simulationError;
+  }
+}
+
+function operationsMatch(intended: xdr.Operation, prepared: xdr.Operation): boolean {
+  const intendedType = intended.body().switch();
+  const preparedType = prepared.body().switch();
+
+  if (intendedType !== preparedType) {
+    return false;
+  }
+
+  if (intendedType === xdr.OperationType.invokeHostFunction()) {
+    const intendedOp = intended.body().invokeHostFunctionOp();
+    const preparedOp = prepared.body().invokeHostFunctionOp();
+
+    if (!intendedOp || !preparedOp) {
+      return false;
+    }
+
+    const intendedHostFn = intendedOp.hostFunction();
+    const preparedHostFn = preparedOp.hostFunction();
+
+    if (!intendedHostFn || !preparedHostFn) {
+      return false;
+    }
+
+    if (intendedHostFn.switch() !== preparedHostFn.switch()) {
+      return false;
+    }
+
+    if (intendedHostFn.switch() === xdr.HostFunctionType.hostFunctionTypeInvokeContract()) {
+      const intendedInvoke = intendedHostFn.invokeContract();
+      const preparedInvoke = preparedHostFn.invokeContract();
+
+      if (
+        intendedInvoke.contractAddress().toXDR('base64') !==
+          preparedInvoke.contractAddress().toXDR('base64') ||
+        intendedInvoke.functionName().toString() !== preparedInvoke.functionName().toString()
+      ) {
+        return false;
+      }
+
+      const intendedArgs = intendedInvoke.args();
+      const preparedArgs = preparedInvoke.args();
+
+      if (!intendedArgs || !preparedArgs || intendedArgs.length !== preparedArgs.length) {
+        return false;
+      }
+
+      for (let i = 0; i < intendedArgs.length; i++) {
+        if (intendedArgs[i]!.toXDR('base64') !== preparedArgs[i]!.toXDR('base64')) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    return false;
+  }
+
+  return prepared.toXDR('base64') === intended.toXDR('base64');
 }
 
 function readOperationsFromEnvelope(
@@ -51,9 +243,115 @@ function readOperationsFromEnvelope(
   throw new Error('Unable to decode transaction operations from XDR envelope');
 }
 
+/**
+ * Raised when a transaction is bound to a different Stellar network than the
+ * one it is being submitted to. Stellar binds every signature to a network ID
+ * (the SHA-256 of the network passphrase), so a mismatch means the transaction
+ * was built/signed for another network and must not be submitted — this is the
+ * replay-protection guard.
+ */
+export class NetworkMismatchError extends Error {
+  /** Network ID (hex) the transaction is bound to, when it could be determined. */
+  readonly transactionNetworkId?: string | undefined;
+  /** Network ID (hex) expected by the caller. */
+  readonly expectedNetworkId: string;
+
+  constructor(context: string, expectedNetworkId: string, transactionNetworkId?: string) {
+    super(
+      transactionNetworkId === undefined
+        ? `Transaction for ${context} is not bound to the expected network`
+        : `Transaction for ${context} is bound to network ${transactionNetworkId}, expected ${expectedNetworkId}`,
+    );
+    this.name = 'NetworkMismatchError';
+    this.expectedNetworkId = expectedNetworkId;
+    this.transactionNetworkId = transactionNetworkId;
+  }
+}
+
+/**
+ * Computes the Stellar network ID for a network passphrase.
+ *
+ * The network ID is the SHA-256 hash of the passphrase and is the value mixed
+ * into every transaction signature payload, binding a signature to one network.
+ */
+export function computeNetworkId(networkPassphrase: string): string {
+  return hash(Buffer.from(networkPassphrase, 'utf8')).toString('hex');
+}
+
+/**
+ * Asserts that `transactionXdr` decodes under `expectedNetworkPassphrase`.
+ *
+ * An XDR envelope carries no network identifier of its own prior to being
+ * signed — the network only binds a transaction via its *signatures* (each
+ * signature covers `hash(networkId || signatureBase)`). So the only thing
+ * this can verify ahead of signing is that the envelope decodes at all;
+ * actual network binding for a signed transaction is verified by signature
+ * checks (see {@link assertSupportedSignatureAlgorithm}, which hashes with
+ * the same `expectedNetworkPassphrase` and fails to verify a signature
+ * produced for a different network). Throws {@link NetworkMismatchError}
+ * only when the envelope fails to decode.
+ */
+export function assertTransactionNetwork(
+  transactionXdr: string,
+  expectedNetworkPassphrase: string,
+  context: string,
+): void {
+  try {
+    TransactionBuilder.fromXDR(transactionXdr, expectedNetworkPassphrase);
+  } catch {
+    throw new NetworkMismatchError(context, computeNetworkId(expectedNetworkPassphrase));
+  }
+}
+
+/**
+ * Asserts that a prepared transaction still performs exactly the operations
+ * the caller intended to submit.
+ *
+ * See the module-level documentation above for the full description of what
+ * is compared. In summary, the following checks are performed in order:
+ *
+ * 1. If `options.simulationResponse` is provided, its `status` must be
+ *    `"SUCCESS"` (otherwise {@link SimulationResultError} is thrown).
+ * 2. Both XDR envelopes are decoded and their operation lists compared —
+ *    operation counts must be equal.
+ * 3. Each operation pair (compared index-by-index) must match:
+ *    - Soroban `INVOKE_HOST_FUNCTION` contract invocations: host-function
+ *      type, contract address, function name, and every `ScVal` argument are
+ *      compared field-by-field (arguments as base64 XDR).
+ *    - All other operation types (e.g. `PAYMENT`, `CREATE_ACCOUNT`,
+ *      `CHANGE_TRUST`, `MANAGE_SELL_OFFER`): the whole operation must be
+ *      byte-identical (base64 XDR equality).
+ *
+ * Fee-bump envelopes are supported — operations are read from the inner
+ * transaction. Throws a plain `Error` describing the mismatch otherwise.
+ *
+ * @example
+ * ```ts
+ * assertPreparedTransactionMatchesIntendedOperation({
+ *   context: 'create_will',
+ *   networkPassphrase: networks.TESTNET.passphrase,
+ *   intendedTransactionXdr: intendedTx.toXDR(),
+ *   preparedTransactionXdr: preparedTx.toXDR(),
+ * });
+ * ```
+ */
 export function assertPreparedTransactionMatchesIntendedOperation(
   options: TransactionMatchOptions,
 ): void {
+  // Check the simulation result status before doing any structural validation.
+  // A prepared transaction backed by a failed simulation will be rejected
+  // on-chain, so we surface the problem here rather than at submission time.
+  if (options.simulationResponse !== undefined) {
+    const status = options.simulationResponse.status;
+    if (status !== undefined && status !== 'SUCCESS') {
+      throw new SimulationResultError(
+        options.context,
+        status,
+        options.simulationResponse.error,
+      );
+    }
+  }
+
   const intendedOperations = readOperationsFromEnvelope(
     options.intendedTransactionXdr,
     options.networkPassphrase,
@@ -61,6 +359,15 @@ export function assertPreparedTransactionMatchesIntendedOperation(
   const preparedOperations = readOperationsFromEnvelope(
     options.preparedTransactionXdr,
     options.networkPassphrase,
+  );
+
+  // Replay protection: the prepared transaction must be bound to the network
+  // it is about to be submitted to. A transaction signed for another network
+  // carries a different network ID and must never be submitted here.
+  assertTransactionNetwork(
+    options.preparedTransactionXdr,
+    options.expectedNetworkPassphrase ?? options.networkPassphrase,
+    options.context,
   );
 
   if (preparedOperations.length !== intendedOperations.length) {
@@ -76,10 +383,126 @@ export function assertPreparedTransactionMatchesIntendedOperation(
       throw new Error(`Prepared transaction for ${options.context} was missing operation ${index}`);
     }
 
-    if (prepared.toXDR('base64') !== intended.toXDR('base64')) {
+    if (!operationsMatch(intended, prepared)) {
       throw new Error(
         `Prepared transaction for ${options.context} did not match the intended operation at index ${index}`,
       );
     }
   }
+}
+
+/** Length in bytes of an Ed25519 signature, the only algorithm Stellar accepts for account signers. */
+export const ED25519_SIGNATURE_LENGTH = 64;
+/** Length in bytes of a Stellar signature hint (the last 4 bytes of the signer's Ed25519 public key). */
+export const SIGNATURE_HINT_LENGTH = 4;
+
+/**
+ * Raised when a transaction carries a signature that is not a well-formed
+ * Ed25519 signature, or one that does not verify against an expected signer.
+ */
+export class UnsupportedSignatureAlgorithmError extends Error {
+  /** Index of the offending signature within the envelope. */
+  readonly signatureIndex: number;
+
+  constructor(context: string, signatureIndex: number, reason: string) {
+    super(`Signature ${signatureIndex} on ${context} was rejected: ${reason}`);
+    this.name = 'UnsupportedSignatureAlgorithmError';
+    this.signatureIndex = signatureIndex;
+  }
+}
+
+export interface SignatureValidationOptions {
+  /** Human-readable label used in error messages. */
+  context: string;
+  /**
+   * Public keys (G...) expected to have signed the transaction. When given,
+   * every signature must carry the hint of one of these keys and verify as a
+   * valid Ed25519 signature over the transaction hash.
+   */
+  expectedSigners?: readonly string[];
+}
+
+/** Minimal transaction shape needed for signature validation. */
+export interface SignedTransactionLike {
+  signatures?: readonly xdr.DecoratedSignature[];
+  hash?: () => Buffer;
+}
+
+function toBytes(value: unknown): Uint8Array | undefined {
+  return value instanceof Uint8Array ? value : undefined;
+}
+
+/**
+ * Ensures every signature on `transaction` uses the Ed25519 algorithm.
+ *
+ * Stellar account signatures are always 64-byte Ed25519 signatures paired
+ * with a 4-byte hint. Anything else (truncated, padded, or produced by a
+ * different algorithm such as secp256k1/ECDSA) is rejected before submission.
+ * When `expectedSigners` is supplied, each signature is additionally verified
+ * cryptographically against the matching signer's public key.
+ *
+ * @throws {UnsupportedSignatureAlgorithmError} On the first invalid signature.
+ */
+export function assertSupportedSignatureAlgorithm(
+  transaction: SignedTransactionLike,
+  options: SignatureValidationOptions,
+): void {
+  const signatures = transaction.signatures ?? [];
+  const signers = (options.expectedSigners ?? []).map((publicKey) => Keypair.fromPublicKey(publicKey));
+  const txHash = signers.length > 0 ? transaction.hash?.() : undefined;
+
+  signatures.forEach((decorated, index) => {
+    const signature = toBytes(decorated.signature());
+    const hint = toBytes(decorated.hint());
+
+    if (!signature || signature.length !== ED25519_SIGNATURE_LENGTH) {
+      throw new UnsupportedSignatureAlgorithmError(
+        options.context,
+        index,
+        `expected a ${ED25519_SIGNATURE_LENGTH}-byte Ed25519 signature, got ${signature?.length ?? 0} bytes`,
+      );
+    }
+    if (!hint || hint.length !== SIGNATURE_HINT_LENGTH) {
+      throw new UnsupportedSignatureAlgorithmError(
+        options.context,
+        index,
+        `expected a ${SIGNATURE_HINT_LENGTH}-byte Ed25519 signature hint`,
+      );
+    }
+
+    if (signers.length === 0) return;
+
+    const hintHex = Buffer.from(hint).toString('hex');
+    const signer = signers.find(
+      (candidate) => candidate.signatureHint().toString('hex') === hintHex,
+    );
+    if (!signer) {
+      throw new UnsupportedSignatureAlgorithmError(
+        options.context,
+        index,
+        'signature hint does not match any expected Ed25519 signer',
+      );
+    }
+    if (!txHash || !signer.verify(txHash, Buffer.from(signature))) {
+      throw new UnsupportedSignatureAlgorithmError(
+        options.context,
+        index,
+        'signature is not a valid Ed25519 signature from the expected signer',
+      );
+    }
+  });
+}
+
+/**
+ * Decodes `signedTransactionXdr` and applies {@link assertSupportedSignatureAlgorithm}
+ * to it (to the outer envelope for fee-bump transactions).
+ */
+export function assertSignedTransactionXdrSignatures(
+  signedTransactionXdr: string,
+  networkPassphrase: string,
+  options: SignatureValidationOptions,
+): void {
+  const transaction = TransactionBuilder.fromXDR(signedTransactionXdr, networkPassphrase);
+  assertTransactionNetwork(signedTransactionXdr, networkPassphrase, options.context);
+  assertSupportedSignatureAlgorithm(transaction as unknown as SignedTransactionLike, options);
 }

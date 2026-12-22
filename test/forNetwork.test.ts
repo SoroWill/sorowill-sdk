@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/wallet', () => ({
   freighterAdapter: {
     getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
     signTransaction: vi.fn(async (transactionXdr: string) => transactionXdr),
   },
   getDefaultWalletAdapter: vi.fn(() => ({
@@ -18,7 +19,9 @@ vi.mock('../src/wallet', () => ({
     disconnect: async () => undefined,
   })),
   getPublicKey: vi.fn(async () => 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'),
+  normalizeSignatureResponse: vi.fn((resp: unknown) => resp),
   signTransaction: vi.fn(async (transactionXdr: string) => transactionXdr),
+  assertWalletSessionActive: vi.fn(async () => {}),
 }));
 
 import { SoroWillClient, DEFAULT_CONTRACT_IDS } from '../src/SoroWillClient';
@@ -86,10 +89,10 @@ describe('cancelWill refundAmount correctness', () => {
   function rawWill(balance: bigint) {
     return {
       id: 1n,
-      owner: 'GOWNER',
-      token: 'CTOKEN',
+      owner: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+      token: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
       balance,
-      beneficiaries: [{ address: 'GBEN', percentage: 100 }],
+      beneficiaries: [{ address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 100 }],
       checkin_period_days: 90n,
       grace_period_days: 7n,
       last_checkin: 1_700_000_000n,
@@ -133,6 +136,10 @@ describe('cancelWill refundAmount correctness', () => {
 
     Object.defineProperty(client, 'specPromise', { value: Promise.resolve(fakeSpec) });
     Object.defineProperty(client, 'server', { value: fakeServer });
+    // Write-path RPC calls go through the failover pool, so route it to the fake too.
+    Object.defineProperty(client, 'rpcPool', {
+      value: { withFailover: <T>(op: (server: typeof fakeServer) => Promise<T>) => op(fakeServer) },
+    });
 
     const { txHash, refundAmount } = await client.cancelWill('1');
 

@@ -20,7 +20,7 @@ const { freighterApiMock, mockState } = vi.hoisted(() => ({
     getAccount: vi.fn(async (publicKey: string) => ({ accountId: publicKey, sequence: '1' })),
     getContractWasmByContractId: vi.fn(async () => new Uint8Array()),
     pollTransaction: vi.fn(),
-    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => ({ toXDR: tx.toXDR })),
+    prepareTransaction: vi.fn(async (tx: { toXDR: () => string }) => tx),
     sendTransaction: vi.fn(),
     simulateTransaction: vi.fn(),
   },
@@ -30,7 +30,11 @@ vi.mock('@stellar/freighter-api', () => ({
   default: freighterApiMock,
 }));
 
-vi.mock('@stellar/stellar-sdk', () => {
+vi.mock('@stellar/stellar-sdk', async () => {
+  const { StrKey } = await vi.importActual<typeof import('@stellar/stellar-sdk')>(
+    '@stellar/stellar-sdk',
+  );
+
   class MockAccount {
     constructor(
       public readonly accountId: string,
@@ -72,7 +76,7 @@ vi.mock('@stellar/stellar-sdk', () => {
         fee: this.options.fee,
         networkPassphrase: this.options.networkPassphrase,
         operation: this.operation,
-        toXDR: () => 'TX_XDR',
+        toXDR: () => 'VFNfWERSLQo=',
       };
     }
     static fromXDR(xdr: string, networkPassphrase: string) { return { xdr, networkPassphrase }; }
@@ -82,6 +86,7 @@ vi.mock('@stellar/stellar-sdk', () => {
     Account: MockAccount,
     BASE_FEE: '100',
     Contract: MockContract,
+    StrKey,
     Networks: { PUBLIC: 'PUBLIC', TESTNET: 'TESTNET' },
     Transaction: class MockTransaction {},
     TransactionBuilder: MockTransactionBuilder,
@@ -145,12 +150,12 @@ import { MAX_GUARDIANS } from '../src/utils';
 // ---------------------------------------------------------------------------
 
 const VALID_BENEFICIARIES = [
-  { address: 'GBENA', percentage: 60 },
-  { address: 'GBENB', percentage: 40 },
+  { address: 'GA3JE5IXBSOR6DCLZSGN7JIWQWO45RCS7PUFKKVXWSTE4Y75ISIDMHJG', percentage: 60 },
+  { address: 'GAKUAEWGL2TSFIMEXD2VDVPX2BMJTAFFZEPJS4QQRJJF3X54P6S3QCZ6', percentage: 40 },
 ];
 
 const BASE_CREATE_WILL_PARAMS = {
-  token: 'CTOKEN',
+  token: 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE',
   amount: '1000000',
   beneficiaries: VALID_BENEFICIARIES,
   checkinPeriodDays: 90,
@@ -159,7 +164,7 @@ const BASE_CREATE_WILL_PARAMS = {
 };
 
 function makeClient() {
-  return new SoroWillClient({ network: 'testnet', contractId: 'CCONTRACT' });
+  return new SoroWillClient({ network: 'testnet', contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR' });
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +173,7 @@ function makeClient() {
 
 describe('#153 – SoroWillClient constructor contractId validation', () => {
   it('constructs successfully with a valid-looking contract ID', () => {
-    expect(() => new SoroWillClient({ network: 'testnet', contractId: 'CCONTRACT' })).not.toThrow();
+    expect(() => new SoroWillClient({ network: 'testnet', contractId: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR' })).not.toThrow();
   });
 
   it('throws InvalidContractIdError (not a raw StrKey error) when contractId is empty', () => {
@@ -365,12 +370,14 @@ describe('#154 – FreighterWalletAdapter.signTransaction timeout', () => {
   });
 
   afterEach(() => {
+    // Clear all pending timers and switch back to real timers to avoid
+    // unhandled rejections from timeouts that fired after test completion
     vi.useRealTimers();
   });
 
   it('resolves with the signed XDR before the timeout fires', async () => {
     freighterApiMock.signTransaction.mockResolvedValue({
-      signedTxXdr: 'SIGNED_XDR',
+      envelope_xdr: 'VFNfWERSLQo=',
       error: undefined,
     });
 
@@ -380,7 +387,7 @@ describe('#154 – FreighterWalletAdapter.signTransaction timeout', () => {
       timeoutMs: 5_000,
     });
 
-    expect(result).toBe('SIGNED_XDR');
+    expect(result).toBe('VFNfWERSLQo=');
   });
 
   it('rejects with SignTransactionTimeoutError when Freighter never resolves', async () => {
@@ -394,7 +401,7 @@ describe('#154 – FreighterWalletAdapter.signTransaction timeout', () => {
     });
 
     // Advance timers past the timeout.
-    vi.advanceTimersByTime(1_001);
+    await vi.advanceTimersByTimeAsync(1_001);
 
     await expect(signPromise).rejects.toThrow(SignTransactionTimeoutError);
   });
@@ -408,7 +415,7 @@ describe('#154 – FreighterWalletAdapter.signTransaction timeout', () => {
       timeoutMs: 2_000,
     });
 
-    vi.advanceTimersByTime(2_001);
+    await vi.advanceTimersByTimeAsync(2_001);
 
     let thrown: unknown;
     try {
@@ -426,7 +433,7 @@ describe('#154 – FreighterWalletAdapter.signTransaction timeout', () => {
     const adapter = new FreighterWalletAdapter();
     const signPromise = adapter.signTransaction(testXdr, { networkPassphrase, timeoutMs: 500 });
 
-    vi.advanceTimersByTime(501);
+    await vi.advanceTimersByTimeAsync(501);
 
     await expect(signPromise).rejects.toThrow(SoroWillError);
   });
@@ -437,7 +444,7 @@ describe('#154 – FreighterWalletAdapter.signTransaction timeout', () => {
     const adapter = new FreighterWalletAdapter();
     const signPromise = adapter.signTransaction(testXdr, { networkPassphrase, timeoutMs: 500 });
 
-    vi.advanceTimersByTime(501);
+    await vi.advanceTimersByTimeAsync(501);
 
     let thrown: unknown;
     try {
@@ -455,10 +462,10 @@ describe('#154 – FreighterWalletAdapter.signTransaction timeout', () => {
     const signPromise = adapter.signTransaction(testXdr, { networkPassphrase });
 
     // Just before default timeout: should still be pending.
-    vi.advanceTimersByTime(119_999);
+    await vi.advanceTimersByTimeAsync(119_999);
     // Should not have rejected yet (we can't easily assert "still pending" with
     // Promise.race, so we just advance past the threshold and assert it throws).
-    vi.advanceTimersByTime(2);
+    await vi.advanceTimersByTimeAsync(2);
 
     await expect(signPromise).rejects.toThrow(SignTransactionTimeoutError);
   });
