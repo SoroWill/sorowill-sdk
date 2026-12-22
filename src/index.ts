@@ -527,4 +527,8 @@ export type { Component as DecoratedComponent, ComponentDecorator } from './deco
 export { ObjectPool, PoolClosedError } from './objectPool';
 export type { ObjectPoolOptions, PoolStats } from './objectPool';
 export { PoolManager, DEFAULT_POOL_MANAGER_CAPACITY } from './resourcePool';
+export { PolicyCache, DEFAULT_POLICY_CACHE_MAX_ENTRIES } from './cachePolicy';
+export type { PolicyCacheOptions, PolicyCacheSetOptions, PolicyCacheStats } from './cachePolicy';
+export { memoize } from './memoize';
+export type { MemoizeOptions, MemoizedFunction } from './memoize';
 export type { NamedPoolOptions, NamedPoolStats, PoolManagerOptions } from './resourcePool';
