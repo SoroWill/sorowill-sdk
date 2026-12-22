@@ -558,3 +558,22 @@ export type { ObjectPoolOptions, PoolStats } from './objectPool';
 export { Sampler, SamplingStrategy, SamplingError } from './sampling';
 export type { SamplerOptions, Sample, SampleStatistics } from './sampling';
 export { computeRequiredSampleSize, computeProportionConfidenceInterval } from './sampling';
+
+export {
+  WindowError,
+  WindowType,
+  aggregateWindows,
+  avg,
+  count,
+  createTimeWindows,
+  createWindows,
+  max,
+  min,
+  sum,
+} from './windowing';
+export type {
+  AggregateFn,
+  Window,
+  WindowAggregate,
+  WindowOptions,
+} from './windowing';
