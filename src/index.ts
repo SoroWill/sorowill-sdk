@@ -526,3 +526,7 @@ export type { Component as DecoratedComponent, ComponentDecorator } from './deco
 
 export { ObjectPool, PoolClosedError } from './objectPool';
 export type { ObjectPoolOptions, PoolStats } from './objectPool';
+
+export { Sampler, SamplingStrategy, SamplingError } from './sampling';
+export type { SamplerOptions, Sample, SampleStatistics } from './sampling';
+export { computeRequiredSampleSize, computeProportionConfidenceInterval } from './sampling';
