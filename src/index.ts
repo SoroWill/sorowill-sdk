@@ -529,3 +529,6 @@ export type { ObjectPoolOptions, PoolStats } from './objectPool';
 
 export { TimeLockScheduler, TimeLockCancelledError, DuplicateTimeLockError, InvalidTimeLockScheduleError, MAX_TIMER_DELAY_MS } from './timeLock';
 export type { ScheduledTimeLock, TimeLockInfo, TimeLockScheduleOptions, TimeLockSchedulerOptions, TimeLockStatus } from './timeLock';
+
+export { SdkRateLimiter, RateLimitExceededError, InvalidRateLimitRuleError } from './rateLimiter';
+export type { RateLimitRule, RateLimitResult, RateLimitCounter, SdkRateLimiterOptions } from './rateLimiter';
