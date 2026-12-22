@@ -527,36 +527,6 @@ export type { Component as DecoratedComponent, ComponentDecorator } from './deco
 export { ObjectPool, PoolClosedError } from './objectPool';
 export type { ObjectPoolOptions, PoolStats } from './objectPool';
 
-export {
-  ZScoreDetector,
-  IQRDetector,
-  IsolationForest,
-  ThresholdRule,
-  RateRule,
-  SequenceRule,
-  CompositeRule,
-  RuleEngine,
-  AlertManager,
-  AnomalyError,
-  evaluateAndAlert,
-} from './anomaly';
-export type {
-  Alert,
-  AlertManagerOptions,
-  AlertSubscriber,
-  AnomalyDetector,
-  AnomalySample,
-  CompositeRuleOptions,
-  DataPoint as AnomalyDataPoint,
-  DetectionResult,
-  IQROptions,
-  IsolationForestOptions,
-  RateRuleOptions,
-  Rule,
-  RuleEngineOptions,
-  RuleViolation,
-  SequenceRuleOptions,
-  Severity,
-  ThresholdRuleOptions,
-  ZScoreOptions,
-} from './anomaly';
+export { Sampler, SamplingStrategy, SamplingError } from './sampling';
+export type { SamplerOptions, Sample, SampleStatistics } from './sampling';
+export { computeRequiredSampleSize, computeProportionConfidenceInterval } from './sampling';
