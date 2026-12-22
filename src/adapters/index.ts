@@ -8,3 +8,13 @@ export type { LedgerStellarApp, LedgerTransport, LedgerWalletAdapterOptions } fr
 export type { LobstrSessionClient, LobstrWalletAdapterOptions } from './lobstr';
 export type { SignTransactionOptions, WalletAdapter, WalletConnection } from './types';
 
+export type {
+  PluginContext,
+  PluginLifecycleState,
+  PluginMessage,
+  PluginMessageHandler,
+  PluginMetadata,
+  PluginRegistryOptions,
+  SdkPlugin,
+} from './plugin';
+export { PluginRegistry } from './plugin';
