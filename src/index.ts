@@ -532,3 +532,6 @@ export type { ScheduledTimeLock, TimeLockInfo, TimeLockScheduleOptions, TimeLock
 
 export { SdkRateLimiter, RateLimitExceededError, InvalidRateLimitRuleError } from './rateLimiter';
 export type { RateLimitRule, RateLimitResult, RateLimitCounter, SdkRateLimiterOptions } from './rateLimiter';
+
+export { QuotaManager, QuotaExceededError, InvalidQuotaError } from './quota';
+export type { QuotaDefinition, QuotaUsage, QuotaManagerOptions } from './quota';
