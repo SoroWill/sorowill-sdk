@@ -528,11 +528,13 @@ export { ObjectPool, PoolClosedError } from './objectPool';
 export type { ObjectPoolOptions, PoolStats } from './objectPool';
 
 export {
-  normalizeNonNegativeInteger,
-  normalizeStreamChunkSize,
-  normalizeStreamLimit,
-  paginate,
-  parseCursor,
-  resolvePageSize,
-} from './pagination';
-export type { PaginatedResult } from './pagination';
+  average,
+  count,
+  groupBy,
+  max,
+  min,
+  rollup,
+  sortBy,
+  sum,
+} from './aggregation';
+export type { GroupRollup, RollupOptions } from './aggregation';
