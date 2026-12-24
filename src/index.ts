@@ -487,11 +487,29 @@ export type {
 } from './conditionalDistribution';
 
 export {
+  ConfigManager,
+  DEFAULT_ENV_PREFIX,
   DEFAULT_NETWORK,
+  detectEnvironment,
   getDefaultContractId,
+  loadConfigFromEnv,
+  loadSoroWillConfig,
+  mergeConfigInputs,
   resolveSoroWillConfig,
+  validateSoroWillConfig,
 } from './config';
-export type { SoroWillConfig, SoroWillConfigInput } from './config';
+export type {
+  ConfigChangeListener,
+  ConfigErrorListener,
+  ConfigManagerOptions,
+  ConfigSource,
+  EnvironmentVariables,
+  LoadSoroWillConfigOptions,
+  SoroWillConfig,
+  SoroWillConfigInput,
+  SoroWillConfigProfiles,
+  SoroWillEnvironment,
+} from './config';
 
 export {
   isBatchOperationResult,
