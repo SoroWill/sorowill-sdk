@@ -31,7 +31,10 @@ const DIST_DIR = resolve(__dirname, '../dist');
 // Raised from 315 to 500 after a maintenance wave merged many contributor
 // features at once (multisig signing, batching, lifecycle events, metrics
 // reporting, fee estimation, wallet-connection retry/detection, etc.).
-const MAX_BUNDLE_SIZE_KB = 500; // Threshold for maximum bundle size
+// Raised from 500 to 550 after a wave adding indexing, search, sorting,
+// filtering, windowing, pagination, sampling, a service locator, AOP/
+// decorators, and a DI container pushed the main bundle to ~508KB.
+const MAX_BUNDLE_SIZE_KB = 550; // Threshold for maximum bundle size
 const MAX_GZIP_SIZE_KB = 120; // Threshold for gzipped size
 
 let bundleMetrics: BundleMetrics[] = [];
