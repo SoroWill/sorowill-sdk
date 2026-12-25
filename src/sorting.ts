@@ -100,7 +100,7 @@ export function sortBy<T>(records: readonly T[], criteria: readonly SortCriterio
 
   decorated.sort((x, y) => {
     for (let i = 0; i < criteria.length; i++) {
-      const { direction = 'asc', nulls = 'last' } = criteria[i];
+      const { direction = 'asc', nulls = 'last' } = criteria[i]!;
       const a = x.keys[i];
       const b = y.keys[i];
       const aMissing = a === null || a === undefined;

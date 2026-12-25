@@ -262,10 +262,11 @@ export class Sampler<T = number> {
    * @param label - Optional label for this observation (overrides the sampler's default).
    */
   add(value: T, label?: string): void {
+    const resolvedLabel = label ?? this.label;
     const sample: Sample<T> = {
       value,
       at: Date.now(),
-      label: label ?? this.label,
+      ...(resolvedLabel === undefined ? {} : { label: resolvedLabel }),
     };
 
     switch (this.strategy) {
@@ -362,9 +363,12 @@ export class Sampler<T = number> {
   }
 
   /**
-   * Whether the sampler has reached its maximum capacity.
+   * Whether the sampler has reached its maximum capacity. Always `false` for
+   * {@link SamplingStrategy.Uniform}, which buffers every observation
+   * unboundedly until `statistics()` draws the final `maxSize` sample.
    */
   get isFull(): boolean {
+    if (this.strategy === SamplingStrategy.Uniform) return false;
     return this.size >= this.maxSize;
   }
 
@@ -440,7 +444,7 @@ export class Sampler<T = number> {
         const shuffled: Sample<T>[] = this.uniformBuffer.map((v) => ({
           value: v,
           at: Date.now(),
-          label: this.label,
+          ...(this.label === undefined ? {} : { label: this.label }),
         }));
         for (let i = shuffled.length - 1; i > 0; i -= 1) {
           const j = Math.floor(this.random() * (i + 1));
@@ -501,8 +505,8 @@ export class Sampler<T = number> {
  * @param populationSize - Known finite population size. When provided, the
  *   result is adjusted with the finite population correction. Pass `Infinity`
  *   (the default) for an unbounded population.
- * @param estimatedProportion - Prior estimate of the proportion (0-1). Defaults
- *   to 0.5 (most conservative).
+ * @param estimatedProportion - Prior estimate of the proportion (0-1,
+ *   exclusive). Defaults to 0.5 (most conservative).
  *
  * @example
  * ```ts
@@ -524,8 +528,8 @@ export function computeRequiredSampleSize(
   if (marginOfError <= 0 || marginOfError >= 1) {
     throw new SamplingError(`marginOfError must be between 0 and 1 (exclusive), got ${marginOfError}`);
   }
-  if (estimatedProportion < 0 || estimatedProportion > 1) {
-    throw new SamplingError(`estimatedProportion must be between 0 and 1, got ${estimatedProportion}`);
+  if (estimatedProportion <= 0 || estimatedProportion >= 1) {
+    throw new SamplingError(`estimatedProportion must be between 0 and 1 (exclusive), got ${estimatedProportion}`);
   }
 
   const z = zScore(confidenceLevel);

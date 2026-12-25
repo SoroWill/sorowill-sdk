@@ -11,7 +11,7 @@ describe('SDK retry strategies (#892)', () => {
     const pool = new RpcEndpointPool(
       ['https://retry.example'], server, 60_000, 10, 3, 5,
     );
-    const result = pool.withFailover((rpc) => rpc.getHealth());
+    const result = pool.withFailover((rpc) => rpc.getHealth!());
     const assertion = expect(result).rejects.toThrow('request timeout');
 
     await vi.advanceTimersByTimeAsync(15);
@@ -23,7 +23,7 @@ describe('SDK retry strategies (#892)', () => {
     const server = { getHealth: vi.fn().mockRejectedValue(new Error('invalid contract state')) } as unknown as SoroWillRpcServer;
     const pool = new RpcEndpointPool(['https://retry.example'], server, 60_000, 10, 5, 1);
 
-    await expect(pool.withFailover((rpc) => rpc.getHealth())).rejects.toThrow('invalid contract state');
+    await expect(pool.withFailover((rpc) => rpc.getHealth!())).rejects.toThrow('invalid contract state');
     expect(server.getHealth).toHaveBeenCalledTimes(1);
   });
 });

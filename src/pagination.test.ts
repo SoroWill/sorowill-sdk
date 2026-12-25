@@ -13,7 +13,6 @@ import {
   parseCursor,
   resolvePageSize,
   type PaginatedResult,
-  type PaginationOptions,
 } from './pagination';
 
 // ---------------------------------------------------------------------------
@@ -241,7 +240,9 @@ describe('paginate (cursor)', () => {
   it('returns prevCursor on non-first pages', () => {
     const result = paginate(ITEMS, { cursor: '4', limit: 2 }) as PaginatedResult<string>;
     expect(result.items).toEqual(['e', 'f']);
-    expect(result.prevCursor).toBe('0');
+    // prevCursor = max(start - pageSize, 0) = max(4 - 2, 0) = 2, same formula
+    // the "returns a page with correct items and metadata" test above verifies.
+    expect(result.prevCursor).toBe('2');
   });
 
   it('throws for invalid cursor', () => {

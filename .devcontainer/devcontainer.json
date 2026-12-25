@@ -1,0 +1,8 @@
+{
+  "name": "sorowill-sdk",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "target": "build"
+  },
+  "postCreateCommand": "npm ci"
+}

@@ -15,7 +15,8 @@ describe('Issue #898 — changelog management', () => {
 
   it('uses recognized change categories in the unreleased section', () => {
     const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-    const unreleased = changelog.split(/^## \[/m)[0];
+    // index [0] is the preamble *before* "## [Unreleased]"; [1] is its content.
+    const unreleased = changelog.split(/^## \[/m)[1];
 
     expect(unreleased).toMatch(/^### Added$/m);
     expect(unreleased).toMatch(/^### Fixed$/m);
@@ -26,12 +27,12 @@ describe('Issue #898 — changelog management', () => {
   it('keeps released entries in descending version order', () => {
     const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
     const versions = [...changelog.matchAll(/^## \[(\d+)\.(\d+)\.(\d+)(?:-[^\]]+)?\]/gm)]
-      .map(([, major, minor, patch]) => [Number(major), Number(minor), Number(patch)]);
+      .map(([, major, minor, patch]): [number, number, number] => [Number(major), Number(minor), Number(patch)]);
 
     expect(versions.length).toBeGreaterThan(0);
     for (let index = 1; index < versions.length; index += 1) {
-      const [previousMajor, previousMinor, previousPatch] = versions[index - 1];
-      const [major, minor, patch] = versions[index];
+      const [previousMajor, previousMinor, previousPatch] = versions[index - 1]!;
+      const [major, minor, patch] = versions[index]!;
       const previous = previousMajor * 1_000_000 + previousMinor * 1_000 + previousPatch;
       const current = major * 1_000_000 + minor * 1_000 + patch;
       expect(previous).toBeGreaterThanOrEqual(current);

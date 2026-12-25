@@ -25,10 +25,16 @@ describe('issue #886: structured log collection and filtering', () => {
     logger.logSubmission('create_will', '7', 'tx-abc');
     logger.logSuccess('create_will', '7', 'tx-abc', 42);
 
-    const entries = logSpy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    const entries: Record<string, unknown>[] = logSpy.mock.calls.map(
+      ([line]: unknown[]) => JSON.parse(String(line)) as Record<string, unknown>,
+    );
     expect(entries).toHaveLength(3);
-    expect(entries.map((entry) => entry.level)).toEqual(['operation-build', 'submission', 'success']);
-    expect(entries.every((entry) => entry.correlationId === 'request-42')).toBe(true);
+    expect(entries.map((entry: Record<string, unknown>) => entry.level)).toEqual([
+      'operation-build',
+      'submission',
+      'success',
+    ]);
+    expect(entries.every((entry: Record<string, unknown>) => entry.correlationId === 'request-42')).toBe(true);
     expect(entries[0]).toMatchObject({ method: 'create_will', willId: '7', details: { attempt: 1 } });
     expect(entries[1]).toMatchObject({ details: { txHash: 'tx-abc' } });
   });

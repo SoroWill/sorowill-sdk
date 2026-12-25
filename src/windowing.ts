@@ -216,7 +216,7 @@ export function createWindows<T>(data: readonly T[], options: WindowOptions): Wi
     for (let start = 0; start < n; start += slide) {
       const end = Math.min(start + size, n);
       result.push({ start, end, values: data.slice(start, end) });
-      if (start + slide >= n) break;
+      if (end >= n) break;
     }
   }
 

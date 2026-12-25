@@ -56,7 +56,7 @@ describe('Logging configuration (#906)', () => {
     logger.logError('checkIn', 'will-1', 'request failed');
 
     expect(logSpy).toHaveBeenCalledTimes(2);
-    expect(logSpy.mock.calls.map(([output]) => JSON.parse(output as string).level)).toEqual([
+    expect(logSpy.mock.calls.map(([output]: unknown[]) => JSON.parse(output as string).level)).toEqual([
       'operation-build',
       'error',
     ]);

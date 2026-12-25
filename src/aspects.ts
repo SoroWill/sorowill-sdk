@@ -132,7 +132,7 @@ export class PluginManager {
     const context: PluginContext = {
       manager: this,
       api: this.createApi(plugin.name),
-      config,
+      ...(config === undefined ? {} : { config }),
     };
     const record: PluginRecord = { plugin, state: 'registered', context };
     this.records.set(plugin.name, record);

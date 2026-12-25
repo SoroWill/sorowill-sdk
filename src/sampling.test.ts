@@ -4,7 +4,7 @@
  * Covers all three sampling strategies (reservoir, uniform, tail), statistical
  * validity of computed statistics, edge cases, and the public utility functions.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   Sampler,
   SamplingStrategy,
@@ -448,7 +448,10 @@ describe('Integration — labels and mixed types', () => {
   });
 
   it('handles object values', () => {
-    const sampler = new Sampler({ maxSize: 10, strategy: SamplingStrategy.Tail });
+    const sampler = new Sampler<{ durationMs: number; method: string }>({
+      maxSize: 10,
+      strategy: SamplingStrategy.Tail,
+    });
     sampler.add({ durationMs: 100, method: 'createWill' });
     sampler.add({ durationMs: 200, method: 'checkIn' });
     const stats = sampler.statistics();

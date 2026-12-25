@@ -162,7 +162,10 @@ export class SdkIndex<T, K = string> {
     }
 
     candidateSets.sort((a, b) => a.size - b.size);
-    const [smallest, ...rest] = candidateSets;
+    // `entries.length >= 1` here (empty criteria returned above), and the
+    // loop above either returns early or pushes one set per entry, so
+    // candidateSets always has at least one element.
+    const [smallest, ...rest] = candidateSets as [Set<K>, ...Set<K>[]];
     const result: T[] = [];
     for (const key of smallest) {
       if (rest.every((set) => set.has(key))) {

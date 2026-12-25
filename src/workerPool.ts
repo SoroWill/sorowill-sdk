@@ -48,7 +48,7 @@ interface Task {
 
 interface Slot {
   worker: WorkerLike;
-  current?: { id: number; task: Task; timer?: ReturnType<typeof setTimeout> };
+  current?: { id: number; task: Task; timer?: ReturnType<typeof setTimeout> } | undefined;
 }
 
 export class WorkerPool {

@@ -20,7 +20,7 @@ describe('SDK metrics collection (#885)', () => {
         operation({
           durationMs,
           success: index !== 3,
-          error: index === 3 ? 'TimeoutError' : undefined,
+          ...(index === 3 ? { error: 'TimeoutError' } : {}),
         }),
       );
     });
@@ -37,7 +37,7 @@ describe('SDK metrics collection (#885)', () => {
 
   it('reports only aggregate operation data and never serializes operation details', async () => {
     const collector = new MetricsCollector();
-    collector.recordOperation(operation({ error: 'TimeoutError' }));
+    collector.recordOperation(operation({ success: false, error: 'TimeoutError' }));
     const fetchImpl = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
     const reporter = new MetricsReporter(collector, {
       endpoint: 'https://metrics.example.test/collect',

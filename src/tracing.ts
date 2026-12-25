@@ -55,8 +55,8 @@ export function extractTraceContext(
   const parts = raw.split('-');
   if (parts.length !== 4) return null;
   return {
-    traceId: parts[1],
-    spanId: parts[2],
+    traceId: parts[1]!,
+    spanId: parts[2]!,
     sampled: parts[3] === '01',
   };
 }

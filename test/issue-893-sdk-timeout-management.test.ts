@@ -13,7 +13,7 @@ describe('SDK timeout management (#893)', () => {
     const server = { getHealth: vi.fn().mockImplementationOnce(never).mockResolvedValue({ status: 'healthy' }) } as unknown as SoroWillRpcServer;
     const pool = new RpcEndpointPool(urls, server, 60_000, 25, 1);
 
-    const result = pool.withFailover((rpc) => rpc.getHealth());
+    const result = pool.withFailover((rpc) => rpc.getHealth!());
     await vi.advanceTimersByTimeAsync(25);
     await expect(result).resolves.toEqual({ status: 'healthy' });
     expect(server.getHealth).toHaveBeenCalledTimes(2);
@@ -24,7 +24,7 @@ describe('SDK timeout management (#893)', () => {
     const server = { getHealth: vi.fn(never) } as unknown as SoroWillRpcServer;
     const pool = new RpcEndpointPool([urls[0]!], server, 60_000, 40, 1);
 
-    const result = pool.withFailover((rpc) => rpc.getHealth());
+    const result = pool.withFailover((rpc) => rpc.getHealth!());
     const assertion = expect(result).rejects.toThrow(/timed out/i);
     await vi.advanceTimersByTimeAsync(40);
     await assertion;

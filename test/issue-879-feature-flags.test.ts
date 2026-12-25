@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 
 /** Contract tests for the planned feature flag API. */
 describe('feature flag management contract', () => {

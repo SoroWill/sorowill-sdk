@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { StateMachine, StateMachineDefinition } from './stateMachine';
 
 type SdkState = 'idle' | 'connecting' | 'connected' | 'error';
@@ -59,7 +60,7 @@ describe('StateMachine', () => {
 
   it('notifies listeners on state changes', () => {
     const machine = new StateMachine(definition);
-    const listener = jest.fn();
+    const listener = vi.fn();
     const unsubscribe = machine.onChange(listener);
 
     machine.send('connect');

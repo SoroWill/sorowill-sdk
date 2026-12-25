@@ -50,7 +50,7 @@ export class PoolManager {
     }
     const share = Math.max(1, Math.floor(this.totalCapacity / (this.pools.size + 1)));
     const pool = new ObjectPool<T>({ ...options, max: options.max ?? share });
-    this.pools.set(name, pool as ObjectPool<object>);
+    this.pools.set(name, pool as unknown as ObjectPool<object>);
     return pool;
   }
 

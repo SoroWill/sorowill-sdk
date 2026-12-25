@@ -355,7 +355,7 @@ export class DebugLogger {
       level: 'poll',
       method,
       willId,
-      correlationId,
+      correlationId: correlationId ?? this.correlationId,
       details: { attempt, maxAttempts },
     };
 
@@ -376,7 +376,7 @@ export class DebugLogger {
       level: 'success',
       method,
       willId,
-      correlationId,
+      correlationId: correlationId ?? this.correlationId,
       details: { txHash, durationMs },
     };
 
@@ -400,7 +400,7 @@ export class DebugLogger {
       level: 'error',
       method,
       willId,
-      correlationId,
+      correlationId: correlationId ?? this.correlationId,
       details: { error: errorMessage, stack },
     };
 

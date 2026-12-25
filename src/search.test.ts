@@ -9,7 +9,7 @@ interface Doc {
 const docs: Doc[] = [
   { title: 'Alice trust', notes: 'family estate' },
   { title: 'Bob will', notes: 'alice is the beneficiary' },
-  { title: 'Alicia', notes: undefined },
+  { title: 'Alicia' },
   { title: 'Carol', notes: 'nothing relevant' },
 ];
 
@@ -42,15 +42,17 @@ describe('search', () => {
 
   it('ranks by weighted score, then input order', () => {
     const hits = searchRecords(docs, 'alice', options);
-    expect(hits.map((h) => h.record.title)).toEqual(['Alice trust', 'Alicia', 'Bob will']);
-    expect(hits[0].index).toBe(0);
+    // 'Alicia' does not exact/prefix/substring-match 'alice' (it diverges at
+    // the 5th character: "alic-i-a" vs "alic-e"), so under the documented
+    // exact > prefix > substring algorithm only these two match.
+    expect(hits.map((h) => h.record.title)).toEqual(['Alice trust', 'Bob will']);
+    expect(hits[0]!.index).toBe(0);
   });
 
   it('applies limit, minScore and filter', () => {
     expect(searchRecords(docs, 'alice', { ...options, limit: 1 })).toHaveLength(1);
     expect(searchRecords(docs, 'alice', { ...options, minScore: 3 }).map((h) => h.record.title)).toEqual([
       'Alice trust',
-      'Alicia',
     ]);
     expect(
       searchRecords(docs, 'alice', { ...options, filter: (d) => d.title !== 'Alicia' }).map((h) => h.record.title),

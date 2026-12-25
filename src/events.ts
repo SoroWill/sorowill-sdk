@@ -392,3 +392,58 @@ export class EventDeduplicator {
     this.seen.clear();
   }
 }
+
+/**
+ * Generic observer/subscriber registry (#631-adjacent): publishes a value to
+ * every subscriber, isolating listener failures (all listeners still run)
+ * while still surfacing the first error to the caller of {@link publish}.
+ */
+export class Observer<T> {
+  private readonly listeners = new Set<(value: T) => void>();
+
+  /** Adds a listener. Returns an unsubscribe function, safe to call more than once. */
+  subscribe(listener: (value: T) => void): WillEventSubscription {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Removes a listener directly. */
+  unsubscribe(listener: (value: T) => void): void {
+    this.listeners.delete(listener);
+  }
+
+  get listenerCount(): number {
+    return this.listeners.size;
+  }
+
+  /**
+   * Notifies a snapshot of the current subscribers. A listener added during
+   * this call is not notified until the next {@link publish}. If one or more
+   * listeners throw, the rest still run; the first error is rethrown after
+   * every listener has had a chance to run.
+   */
+  publish(value: T): void {
+    const snapshot = [...this.listeners];
+    let firstError: unknown;
+    let hasError = false;
+    for (const listener of snapshot) {
+      try {
+        listener(value);
+      } catch (err) {
+        if (!hasError) {
+          firstError = err;
+          hasError = true;
+        }
+      }
+    }
+    if (hasError) throw firstError;
+  }
+
+  /** Removes all subscriptions. */
+  clear(): void {
+    this.listeners.clear();
+  }
+}
+
+/** {@link Observer} specialized for {@link WillEvent}. */
+export class WillEventObserver extends Observer<WillEvent> {}

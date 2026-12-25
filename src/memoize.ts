@@ -48,9 +48,9 @@ export function memoize<Args extends readonly unknown[], R>(
   // Stored value is the raw return value (may be a promise). Rejections are
   // removed from the cache so a later call retries.
   const cache = new PolicyCache<string, R>({
-    maxEntries: options.maxEntries,
-    ttlMs: options.ttlMs,
-    now: options.now,
+    ...(options.maxEntries === undefined ? {} : { maxEntries: options.maxEntries }),
+    ...(options.ttlMs === undefined ? {} : { ttlMs: options.ttlMs }),
+    ...(options.now === undefined ? {} : { now: options.now }),
   });
 
   const memoized = ((...args: Args): R => {
