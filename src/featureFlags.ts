@@ -86,7 +86,7 @@ function validateDefinition(definition: FeatureFlagDefinition): void {
  */
 export class FeatureFlagManager {
   private readonly definitions = new Map<string, FeatureFlagDefinition>();
-  private readonly onEvaluation?: FeatureFlagOptions['onEvaluation'];
+  private readonly onEvaluation: FeatureFlagOptions['onEvaluation'];
 
   constructor(
     definitions: readonly FeatureFlagDefinition[] = [],
@@ -101,7 +101,7 @@ export class FeatureFlagManager {
     validateDefinition(definition);
     this.definitions.set(definition.key, {
       ...definition,
-      variants: definition.variants ? [...definition.variants] : undefined,
+      ...(definition.variants ? { variants: [...definition.variants] } : {}),
     });
   }
 
@@ -113,7 +113,9 @@ export class FeatureFlagManager {
   /** Return a defensive copy of a flag definition. */
   getDefinition(key: string): FeatureFlagDefinition | undefined {
     const definition = this.definitions.get(key);
-    return definition ? { ...definition, variants: definition.variants ? [...definition.variants] : undefined } : undefined;
+    return definition
+      ? { ...definition, ...(definition.variants ? { variants: [...definition.variants] } : {}) }
+      : undefined;
   }
 
   /** List all known flag keys. */
@@ -144,13 +146,13 @@ export class FeatureFlagManager {
     } else if (subject === undefined || subject.length === 0) {
       result = { key, value: definition.defaultValue, reason: 'default' };
     } else {
-      const bucket = hashBucket(`${key}:${subject}`);
+      const bucket = hashBucket(`${key}:${subject}:rollout`);
       const rollout = Math.round((definition.rolloutPercentage ?? 100) * 100);
       if (bucket >= rollout) {
         result = { key, value: definition.defaultValue, reason: 'rollout' };
       } else if (definition.variants?.length) {
         const totalWeight = definition.variants.reduce((sum, variant) => sum + variant.weight, 0);
-        const variantBucket = bucket % 10_000;
+        const variantBucket = hashBucket(`${key}:${subject}:variant`);
         const target = (variantBucket / 10_000) * totalWeight;
         let cumulative = 0;
         const selected = definition.variants.find((variant) => {
