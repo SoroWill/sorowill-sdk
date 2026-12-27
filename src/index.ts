@@ -527,6 +527,17 @@ export type { RpcTransaction } from './typeGuards';
 
 export { ServiceLocator, ServiceNotFoundError } from './serviceLocator';
 
+export { FeatureFlagManager } from './featureFlags';
+export type {
+  FeatureFlagDefinition,
+  FeatureFlagEvaluation,
+  FeatureFlagEvaluationReason,
+  FeatureFlagEvent,
+  FeatureFlagOptions,
+  FeatureFlagValue,
+  FeatureFlagVariant,
+} from './featureFlags';
+
 export { weaveAspects } from './aspects';
 export type { Aspect, JoinPoint } from './aspects';
 
